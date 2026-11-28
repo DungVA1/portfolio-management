@@ -367,6 +367,12 @@ Required design:
 - Validate source data before writing (price > 0, sell >= buy, no absurd jump). Reject and log bad data.
 - Provide a one-off backfill command if the source supports history.
 
+Vercel deployment: the scheduled GitHub Actions runner fetches BTMC using the same adapter and
+submits a price payload to the authenticated `/api/v1/internal/collect` endpoint. The API applies
+the same price validation, idempotent storage and cache invalidation without an outbound BTMC
+request. This addresses the observed Vercel-to-BTMC connection timeout; runner connectivity must
+be verified by the first live workflow run. Local/Docker worker mode retains in-process fetching.
+
 ## 8. Calculation logic (the easiest part to get wrong; test heavily)
 
 All math uses `Decimal`, normalised to **chi**.

@@ -14,7 +14,9 @@ browser ──> https://<web>.vercel.app            Vercel project "web" (Next.j
               ▼                    ▼
             Neon Postgres       Upstash Redis   (Vercel Marketplace, free tiers)
 
-GitHub Actions (.github/workflows/collect-prices.yml) ──POST /api/v1/internal/collect──> api
+GitHub Actions (.github/workflows/collect-prices.yml) ──fetch──> BTMC
+              │
+              └──POST /api/v1/internal/collect (price payload)──> api
 ```
 
 - **Same origin for the browser.** Separate `*.vercel.app` projects are different sites, so the
@@ -27,8 +29,11 @@ GitHub Actions (.github/workflows/collect-prices.yml) ──POST /api/v1/interna
   Keep `api/public/robots.txt` committed and included in uploads. Creating an empty directory
   with `mkdir -p public` alone fails with `STATIC_BUILD_EMPTY_OUT_DIR`. NestJS still compiles
   to `dist/`, which is loaded by the function; do not use `dist/` as the static output directory.
-- **No BullMQ on serverless.** `COLLECTOR_MODE=http` turns the scheduler off; GitHub Actions calls
-  the collect endpoint with `COLLECT_SECRET` (same cadence as `PRICE_CRON`, plus 23:55).
+- **No BullMQ on serverless.** `COLLECTOR_MODE=http` turns the scheduler off. GitHub Actions
+  compiles the existing adapter, fetches BTMC on the runner and submits the price payload with
+  `COLLECT_SECRET` (same cadence as `PRICE_CRON`, plus 23:55). The API validates, stores and
+  invalidates caches; it does not fetch BTMC for payload submissions. This avoids the observed
+  `UND_ERR_CONNECT_TIMEOUT` from Vercel to BTMC. Runner access still needs a successful live run.
 - **Migrations** run at the end of production builds only (`scripts/migrate-on-vercel-production.sh`),
   through Neon's unpooled connection. Preview deployments never migrate.
 - Local development and Docker are unchanged (`COLLECTOR_MODE=worker` is the default).
@@ -150,6 +155,11 @@ References: [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-g
 
 ## Known limits
 
+- **BTMC connection timeouts from Vercel:** deploy the API ingestion change before running the
+  updated collection workflow. Otherwise the old endpoint will not accept the new payload.
+  The workflow has separate fetch and submit steps so a runner-side source failure is distinct
+  from an API ingestion failure. It requires only `API_URL` and `COLLECT_SECRET`, as before.
+  If fetching also fails from GitHub, inspect that step's error; do not bypass source protections.
 - **NestJS 12 module loading:** if runtime logs show `ERR_REQUIRE_ESM` in
   `@nestjs/throttler` while requiring `@nestjs/common`, set the API project's Vercel
   `NODE_OPTIONS=--experimental-require-module` and redeploy. NestJS 12 is ESM-only;

@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PricesService } from '../prices/prices.service.js';
 import { REDIS } from '../redis/redis.module.js';
-import { PRICE_SOURCE_ADAPTER, type PriceSourceAdapter } from './adapters/price-source.adapter.js';
+import { AppException, ErrorCode } from '../common/errors.js';
+import { PRICE_SOURCE_ADAPTER, type PricePoint, type PriceSourceAdapter } from './adapters/price-source.adapter.js';
 import { validatePricePoint } from './price-validation.js';
 
 /** Log an alert once this many collection attempts in a row have failed. */
@@ -24,14 +25,28 @@ export class CollectorService {
   ) {}
 
   /** Fetch, validate and store. Idempotent thanks to the unique (source, productCode, sourceUpdatedAt). */
-  async collectOnce(): Promise<CollectResult> {
+  collectOnce(): Promise<CollectResult> {
+    return this.collectAndStore(() => this.adapter.fetchLatest());
+  }
+
+  /** Runner-fetched prices: no outbound source request is made by the API. */
+  ingest(points: PricePoint[]): Promise<CollectResult> {
+    return this.collectAndStore(() => Promise.resolve(points), true);
+  }
+
+  private async collectAndStore(load: () => Promise<PricePoint[]>, submitted = false): Promise<CollectResult> {
     try {
-      const points = await this.adapter.fetchLatest();
+      const points = await load();
       let inserted = 0;
       let rejected = 0;
       for (const p of points) {
         const problems = validatePricePoint(p, await this.prices.lastStored(p.productCode, this.adapter.source));
         if (problems.length > 0) {
+          if (submitted) {
+            throw new AppException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.ValidationError, 'Rejected submitted price', {
+              details: problems.map((message) => ({ path: 'points', message })),
+            });
+          }
           rejected++;
           this.logger.warn(`Rejected ${this.adapter.source} ${p.productCode} price: ${problems.join('; ')}`);
           continue;

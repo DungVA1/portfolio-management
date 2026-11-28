@@ -1,5 +1,6 @@
 # Price collection for the Vercel deployment (api with COLLECTOR_MODE=http): serverless functions
-# cannot run the BullMQ scheduler, so GitHub calls the protected collect endpoint on a schedule.
+# cannot run the BullMQ scheduler. GitHub fetches BTMC and submits prices to the protected endpoint,
+# avoiding BTMC connection timeouts from the Vercel network. The API validates and stores prices.
 # Same cadence as PRICE_CRON "*/30 8-18 * * *" + the 23:55 end-of-day run, in Vietnam time (UTC+7).
 #
 # Repository settings -> Secrets and variables -> Actions:
@@ -13,7 +14,8 @@ on:
     - cron: '55 16 * * *' # 23:55 Vietnam time, end-of-day snapshot
   workflow_dispatch: {}
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: collect-prices
@@ -22,9 +24,13 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
     steps:
-      - name: Trigger one collection run
+      - uses: actions/checkout@v4
+      - name: Check collection configuration
         env:
           API_URL: ${{ vars.API_URL }}
           COLLECT_SECRET: ${{ secrets.COLLECT_SECRET }}
@@ -33,7 +39,28 @@ jobs:
             echo "::error::Set the API_URL variable and the COLLECT_SECRET secret (see the comment at the top of this file)"
             exit 1
           fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+        env:
+          SCARF_ANALYTICS: 'false'
+      - name: Compile the existing BTMC adapter
+        run: npm run build
+        env:
+          # Prisma generation needs a URL but never connects. No production DB credentials needed.
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+      - name: Fetch BTMC prices on the runner
+        run: node dist/collector/cli/fetch-for-ingestion.js > "$RUNNER_TEMP/gold-price-payload.json"
+      - name: Submit prices to the API
+        env:
+          API_URL: ${{ vars.API_URL }}
+          COLLECT_SECRET: ${{ secrets.COLLECT_SECRET }}
+        run: |
           # idempotent endpoint (duplicates are skipped), so retrying is safe
           curl --fail-with-body --silent --show-error --retry 2 --retry-delay 20 --max-time 90 \
-            -X POST -H "Authorization: Bearer $COLLECT_SECRET" "${API_URL%/}/api/v1/internal/collect"
+            -X POST -H "Authorization: Bearer $COLLECT_SECRET" -H 'Content-Type: application/json' \
+            --data-binary "@$RUNNER_TEMP/gold-price-payload.json" "${API_URL%/}/api/v1/internal/collect"
           echo

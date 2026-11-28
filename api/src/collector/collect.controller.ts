@@ -1,12 +1,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { Controller, HttpCode, HttpStatus, Inject, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Inject, Post, Req } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Public } from '../auth/public.decorator.js';
 import { unauthorized } from '../common/errors.js';
+import { dec } from '../common/decimal.js';
 import { ENV } from '../config/env.module.js';
 import type { Env } from '../config/env.js';
 import { CollectorService } from './collector.service.js';
+import { CollectRequestDto } from './collect.dto.js';
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
@@ -31,8 +33,16 @@ export class CollectController {
 
   @Post('collect')
   @HttpCode(HttpStatus.OK)
-  collect(@Req() req: Request) {
+  collect(@Req() req: Request, @Body() body: CollectRequestDto) {
     if (!this.env.COLLECT_SECRET || !hasCollectSecret(req.headers.authorization, this.env.COLLECT_SECRET)) throw unauthorized('Invalid collect secret');
+    if (body?.points !== undefined) {
+      return this.collector.ingest(body.points.map((p) => ({
+        productCode: p.productCode,
+        buyPrice: dec(p.buyPrice),
+        sellPrice: dec(p.sellPrice),
+        sourceUpdatedAt: p.sourceUpdatedAt,
+      })));
+    }
     return this.collector.collectOnce();
   }
 }

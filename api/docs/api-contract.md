@@ -78,6 +78,35 @@ of each day (Vietnam time). `Cache-Control: public, max-age=300`.
 ```
 `granularity` is `raw` or `daily`. Points are sorted by `t` ascending.
 
+## Scheduled price ingestion
+
+### `POST /internal/collect`
+
+Requires `COLLECTOR_MODE=http` and `Authorization: Bearer <COLLECT_SECRET>` (not a user JWT).
+GitHub Actions fetches BTMC on its runner, then submits one SJC price to this endpoint so Vercel
+does not need to connect to BTMC. No database credentials are given to the runner.
+
+```json
+{
+  "points": [{
+    "productCode": "SJC_1L",
+    "buyPrice": "129500000",
+    "sellPrice": "136000000",
+    "sourceUpdatedAt": "2026-11-27T09:37:00.000Z"
+  }]
+}
+```
+
+Prices are VND per luong. Exactly one point is accepted; unsupported products, unknown fields,
+invalid decimals and invalid/future timestamps return `400 VALIDATION_ERROR`. The server fixes
+the source to its configured adapter (`btmc`) and enforces price bounds, sell >= buy and the
+existing maximum jump against stored prices; rejected market data returns `422 VALIDATION_ERROR`.
+Missing/incorrect collection secrets return `401 UNAUTHORIZED` without storage or collection.
+
+Success: `200 { "fetched": 1, "inserted": 1, "rejected": 0 }`. Resubmitting the same source timestamp
+is safe (`inserted: 0`). New inserts invalidate the price caches. A body with no `points` retains
+the legacy behavior: the API fetches BTMC itself. Worker mode is unchanged.
+
 ## Auth
 
 Login, register and refresh have a stricter rate limit (default 10 per minute per IP; login also per email).
