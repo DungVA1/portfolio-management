@@ -1,0 +1,11 @@
+# CI uploads from the repository root; exclude local secrets and generated files at every depth.
+**/.env
+**/.env.*
+**/.vercel
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+api/src/generated
+.git-backup
