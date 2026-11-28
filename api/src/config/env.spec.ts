@@ -27,7 +27,7 @@ describe('api env schema', () => {
     expect(r.env).toMatchObject({
       NODE_ENV: 'development',
       PORT: 3001,
-      TZ: 'Asia/Ho_Chi_Minh',
+      TIMEZONE: 'Asia/Ho_Chi_Minh',
       JWT_ACCESS_TTL: '15m',
       JWT_REFRESH_TTL: '30d',
       THROTTLE_PUBLIC_LIMIT: 60,
@@ -36,6 +36,11 @@ describe('api env schema', () => {
       PRICE_SOURCE: 'btmc',
       PRICE_CRON: '*/30 8-18 * * *',
     });
+  });
+
+  it('uses the configured TIMEZONE for scheduling', () => {
+    const r = parseEnv({ ...valid(), TIMEZONE: 'UTC' });
+    expect(r.success && r.env.TIMEZONE).toBe('UTC');
   });
 
   it.each(['DATABASE_URL', 'REDIS_URL', 'WEB_ORIGIN', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'])(
@@ -88,7 +93,7 @@ describe('api env schema', () => {
 
   it('validates durations, time zone, cron and price source', () => {
     expect(errorsOf({ ...valid(), JWT_ACCESS_TTL: '15 minutes' }).join()).toMatch(/JWT_ACCESS_TTL/);
-    expect(errorsOf({ ...valid(), TZ: 'Mars/Olympus' }).join()).toMatch(/TZ: must be a valid IANA time zone/);
+    expect(errorsOf({ ...valid(), TIMEZONE: 'Mars/Olympus' }).join()).toMatch(/TIMEZONE: must be a valid IANA time zone/);
     expect(errorsOf({ ...valid(), PRICE_CRON: '* * *' }).join()).toMatch(/PRICE_CRON/);
     expect(errorsOf({ ...valid(), PRICE_CRON: '99 * * * *' }).join()).toMatch(/PRICE_CRON/);
     expect(errorsOf({ ...valid(), PRICE_SOURCE: 'sjc' }).join()).toMatch(/PRICE_SOURCE/);

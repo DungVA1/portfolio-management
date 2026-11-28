@@ -120,7 +120,7 @@ api and web are deployed separately, so **each has its own env file and no varia
 |---|---|---|---|
 | `NODE_ENV` | no | `development` \| `test` \| `production` | `development` |
 | `PORT` | no | integer 1-65535 | `3001` |
-| `TZ` | no | valid IANA time zone | `Asia/Ho_Chi_Minh` |
+| `TIMEZONE` | no | valid IANA time zone | `Asia/Ho_Chi_Minh` |
 | `DATABASE_URL` | **yes** | `postgres://` or `postgresql://` URL | none |
 | `REDIS_URL` | **yes** | `redis://` or `rediss://` URL | none |
 | `WEB_ORIGIN` | **yes** | URL of the web app (CORS); `https` in production | none |
@@ -175,7 +175,7 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: port.default(3001),
-    TZ: z.string().refine(isValidTimeZone, 'must be a valid IANA time zone').default('Asia/Ho_Chi_Minh'),
+    TIMEZONE: z.string().refine(isValidTimeZone, 'must be a valid IANA time zone').default('Asia/Ho_Chi_Minh'),
 
     DATABASE_URL: z.string().url().refine((u) => /^postgres(ql)?:\/\//.test(u), 'must be a postgres:// URL'),
     REDIS_URL: z.string().url().refine((u) => /^rediss?:\/\//.test(u), 'must be a redis:// URL'),

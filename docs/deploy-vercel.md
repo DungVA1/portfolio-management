@@ -36,6 +36,7 @@ API project (Production):
 | Name | Value |
 |---|---|
 | `NODE_ENV` | `production` |
+| `TIMEZONE` | `Asia/Ho_Chi_Minh` (default; use this app setting instead of Vercel's reserved `TZ`) |
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | set by the Neon integration |
 | `REDIS_URL` | Upstash Redis `rediss://` URL (set by the integration) |
 | `WEB_ORIGIN` | `https://<web>.vercel.app` |

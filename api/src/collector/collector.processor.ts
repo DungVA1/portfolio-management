@@ -31,12 +31,12 @@ export class CollectorProcessor extends WorkerHost implements OnApplicationBoots
 
   async onApplicationBootstrap(): Promise<void> {
     // upsert is idempotent, so several api instances can run this safely
-    await this.queue.upsertJobScheduler('collect-prices', { pattern: this.env.PRICE_CRON, tz: this.env.TZ }, { name: COLLECT_JOB, opts: JOB_OPTS });
-    await this.queue.upsertJobScheduler('collect-prices-eod', { pattern: EOD_CRON, tz: this.env.TZ }, { name: COLLECT_JOB, opts: JOB_OPTS });
+    await this.queue.upsertJobScheduler('collect-prices', { pattern: this.env.PRICE_CRON, tz: this.env.TIMEZONE }, { name: COLLECT_JOB, opts: JOB_OPTS });
+    await this.queue.upsertJobScheduler('collect-prices-eod', { pattern: EOD_CRON, tz: this.env.TIMEZONE }, { name: COLLECT_JOB, opts: JOB_OPTS });
     // one run at startup (deduplicated per 10 minutes across instances) so a fresh install has data
     const bucket = Math.floor(Date.now() / 600_000);
     await this.queue.add(COLLECT_JOB, {}, { ...JOB_OPTS, jobId: `startup-${bucket}` });
-    this.logger.log(`Price collection scheduled: "${this.env.PRICE_CRON}" and "${EOD_CRON}" (${this.env.TZ})`);
+    this.logger.log(`Price collection scheduled: "${this.env.PRICE_CRON}" and "${EOD_CRON}" (${this.env.TIMEZONE})`);
   }
 
   async process(job: Job): Promise<unknown> {

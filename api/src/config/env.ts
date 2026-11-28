@@ -47,7 +47,7 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: port.default(3001),
-    TZ: z.string().refine(isValidTimeZone, 'must be a valid IANA time zone').default('Asia/Ho_Chi_Minh'),
+    TIMEZONE: z.string().refine(isValidTimeZone, 'must be a valid IANA time zone').default('Asia/Ho_Chi_Minh'),
 
     DATABASE_URL: requiredUrl.refine((u) => /^postgres(ql)?:\/\//.test(u), 'must be a postgres:// URL'),
     REDIS_URL: requiredUrl.refine((u) => /^rediss?:\/\//.test(u), 'must be a redis:// URL'),
