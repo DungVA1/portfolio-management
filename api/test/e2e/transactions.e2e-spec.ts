@@ -78,6 +78,18 @@ describe('transactions and portfolio analytics', () => {
     await post(tx('BUY', '1', 'LUONG', '1', 'CHI', '2026-01-01T00:00:00Z')).expect(400);
     await post({ ...tx('BUY', '1', 'CHI', '1', 'CHI', '2026-01-01T00:00:00Z'), portfolioId: 'x' }).expect(400);
     await t.http().patch(`/api/v1/transactions/00000000-0000-4000-8000-000000000000`).set('Authorization', u.auth).send({ quantity: '1' }).expect(400);
+    const empty = await t.http().patch(`/api/v1/transactions/00000000-0000-4000-8000-000000000000`).set('Authorization', u.auth).send({}).expect(400);
+    expect(empty.body.details).toEqual([{ path: '', message: 'nothing to update' }]);
+    const badId = await t.http().get('/api/v1/portfolios/not-a-uuid/transactions').set('Authorization', u.auth).expect(400);
+    expect(badId.body).toMatchObject({ code: 'VALIDATION_ERROR', details: [{ path: 'id', message: 'must be a valid UUID' }] });
+  });
+
+  it('a PATCH changes only the fields it sends', async () => {
+    const b = await post({ ...tx('BUY', '2', 'CHI', '10000000', 'CHI', '2026-02-01T03:00:00Z'), note: 'keep me' }).expect(201);
+    const patched = await t.http().patch(`/api/v1/transactions/${b.body.id}`).set('Authorization', u.auth).send({ quantity: 3, unit: 'CHI' }).expect(200);
+    expect(patched.body).toMatchObject({ note: 'keep me', quantityChi: '3.0000', pricePerChi: '10000000.00', occurredAt: '2026-02-01T03:00:00.000Z' });
+    const cleared = await t.http().patch(`/api/v1/transactions/${b.body.id}`).set('Authorization', u.auth).send({ note: null }).expect(200);
+    expect(cleared.body.note).toBeNull();
   });
 
   it('timeline returns value points and buy/sell markers', async () => {

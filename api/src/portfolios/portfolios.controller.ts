@@ -1,12 +1,9 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
-import { z } from 'zod';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
-import { uuidParam } from '../common/schemas.js';
-import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { IdParamDto } from '../common/dto.js';
+import { CreatePortfolioDto } from './portfolio.dto.js';
 import { PortfoliosService } from './portfolios.service.js';
-
-const createSchema = z.object({ name: z.string().trim().min(1).max(60), assetType: z.enum(['GOLD']).default('GOLD') }).strict();
 
 @ApiTags('portfolios')
 @ApiBearerAuth()
@@ -20,13 +17,12 @@ export class PortfoliosController {
   }
 
   @Post()
-  @ApiBody({ schema: z.toJSONSchema(createSchema, { io: 'input' }) as Record<string, unknown> })
-  create(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(createSchema)) body: z.output<typeof createSchema>) {
+  create(@CurrentUser() user: AuthUser, @Body() body: CreatePortfolioDto) {
     return this.portfolios.create(user.id, body);
   }
 
   @Get(':id')
-  get(@CurrentUser() user: AuthUser, @Param('id', new ZodValidationPipe(uuidParam)) id: string) {
+  get(@CurrentUser() user: AuthUser, @Param() { id }: IdParamDto) {
     return this.portfolios.get(user.id, id);
   }
 }

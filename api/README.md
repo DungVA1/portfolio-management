@@ -7,7 +7,7 @@ for the price source decision.
 ## Stack
 
 NestJS 12 (ESM), Prisma 7 (driver adapter `@prisma/adapter-pg`), PostgreSQL, Redis (cache, rate-limit
-counters, BullMQ), zod, argon2id, decimal.js. Tests: Vitest (unit + e2e) and Supertest.
+counters, BullMQ), class-validator + class-transformer DTOs (global ValidationPipe), zod (env only), argon2id, decimal.js. Tests: Vitest (unit + e2e) and Supertest.
 
 ## Local development
 

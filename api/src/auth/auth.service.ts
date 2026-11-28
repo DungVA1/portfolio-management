@@ -3,7 +3,7 @@ import { AppException, ErrorCode, unauthorized } from '../common/errors.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { toPublicUser, UsersService, type PublicUser } from '../users/users.service.js';
-import type { Credentials } from './auth.schemas.js';
+import type { CredentialsDto as Credentials } from './auth.dto.js';
 import { LoginLimiter } from './login-limiter.service.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { TokensService } from './tokens.service.js';

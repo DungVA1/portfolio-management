@@ -1,21 +1,18 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { z } from 'zod';
 import { ENV } from '../config/env.module.js';
 import type { Env } from '../config/env.js';
 import { durationToMs } from '../common/duration.js';
 import { AppException, ErrorCode } from '../common/errors.js';
 import { AuthRateLimit } from '../common/throttle.js';
-import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { credentialsSchema, type Credentials } from './auth.schemas.js';
+import { CredentialsDto } from './auth.dto.js';
 import { AuthService, type AuthResult } from './auth.service.js';
 import { CurrentUser, type AuthUser } from './current-user.js';
 import { Public } from './public.decorator.js';
 
 export const REFRESH_COOKIE = 'refresh_token';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
-const credentialsBody = { schema: z.toJSONSchema(credentialsSchema) as Record<string, unknown> };
 
 @ApiTags('auth')
 @Controller('auth')
@@ -28,8 +25,7 @@ export class AuthController {
   @Public()
   @AuthRateLimit()
   @Post('register')
-  @ApiBody(credentialsBody)
-  async register(@Body(new ZodValidationPipe(credentialsSchema)) body: Credentials, @Res({ passthrough: true }) res: Response) {
+  async register(@Body() body: CredentialsDto, @Res({ passthrough: true }) res: Response) {
     return this.respond(res, await this.auth.register(body));
   }
 
@@ -37,8 +33,7 @@ export class AuthController {
   @AuthRateLimit()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiBody(credentialsBody)
-  async login(@Body(new ZodValidationPipe(credentialsSchema)) body: Credentials, @Res({ passthrough: true }) res: Response) {
+  async login(@Body() body: CredentialsDto, @Res({ passthrough: true }) res: Response) {
     return this.respond(res, await this.auth.login(body));
   }
 

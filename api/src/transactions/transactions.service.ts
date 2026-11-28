@@ -7,7 +7,7 @@ import { pricePerChi, toChi } from '../common/units.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import type { Prisma, Transaction } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateTransactionInput, UpdateTransactionInput } from './transaction.schemas.js';
+import type { CreateTransactionDto, UpdateTransactionDto } from './transaction.dto.js';
 
 export type TransactionDto = {
   id: string;
@@ -43,8 +43,8 @@ export function toTransactionDto(t: Transaction): TransactionDto {
 
 // DB columns are Decimal(18,4) / Decimal(20,4): round the same way before validating the history.
 const DB_SCALE = 4;
-const normaliseQty = (q: string, unit: CreateTransactionInput['unit']) => toChi(q, unit).toDecimalPlaces(DB_SCALE);
-const normalisePrice = (p: string, unit: CreateTransactionInput['priceUnit']) => pricePerChi(p, unit).toDecimalPlaces(DB_SCALE);
+const normaliseQty = (q: string, unit: CreateTransactionDto['unit']) => toChi(q, unit).toDecimalPlaces(DB_SCALE);
+const normalisePrice = (p: string, unit: CreateTransactionDto['priceUnit']) => pricePerChi(p, unit).toDecimalPlaces(DB_SCALE);
 
 type Db = Prisma.TransactionClient;
 
@@ -65,7 +65,7 @@ export class TransactionsService {
     return rows.map(toTransactionDto);
   }
 
-  async create(userId: string, portfolioId: string, input: CreateTransactionInput): Promise<TransactionDto> {
+  async create(userId: string, portfolioId: string, input: CreateTransactionDto): Promise<TransactionDto> {
     return this.prisma.$transaction(async (db) => {
       await lockOwnedPortfolio(db, userId, portfolioId);
       const existing = await db.transaction.findMany({ where: { portfolioId } });
@@ -92,7 +92,7 @@ export class TransactionsService {
     });
   }
 
-  async update(userId: string, id: string, patch: UpdateTransactionInput): Promise<TransactionDto> {
+  async update(userId: string, id: string, patch: UpdateTransactionDto): Promise<TransactionDto> {
     return this.prisma.$transaction(async (db) => {
       const current = await findOwnedTransaction(db, userId, id);
       await lockOwnedPortfolio(db, userId, current.portfolioId);

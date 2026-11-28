@@ -3,6 +3,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/http-exception.filter.js';
+import { createValidationPipe } from './common/validation.js';
 import type { Env } from './config/env.js';
 
 export const API_PREFIX = 'api/v1';
@@ -17,6 +18,7 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
   app.use(cookieParser());
   app.enableCors({ origin: new URL(env.WEB_ORIGIN).origin, credentials: true });
   app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalPipes(createValidationPipe());
   app.enableShutdownHooks();
 
   if (env.NODE_ENV !== 'production') {
