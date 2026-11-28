@@ -24,7 +24,8 @@
     "price:fetch": "nest build && node dist/collector/cli/fetch-latest.js",
     "price:backfill": "nest build && node dist/collector/cli/backfill.js",
     "price:backfill:ytd": "nest build && node dist/collector/cli/backfill.js --year-to-date",
-    "price:backfill:1y": "nest build && node dist/collector/cli/backfill.js --days 365"
+    "price:backfill:1y": "nest build && node dist/collector/cli/backfill.js --days 365",
+    "price:transfer": "npm run build && node dist/collector/cli/transfer-prices.js"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.0.2",

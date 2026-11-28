@@ -22,7 +22,7 @@ Conventions:
 
 | code | status | notes |
 |---|---|---|
-| `VALIDATION_ERROR` | 400 | `details: [{ "path": "quantity", "message": "..." }]` |
+| `VALIDATION_ERROR` | 400 / 422 | `details: [{ "path": "quantity", "message": "..." }]`; 422 for rejected imported market data |
 | `UNAUTHORIZED` | 401 | missing/invalid/expired access token |
 | `INVALID_CREDENTIALS` | 401 | login failed |
 | `INVALID_REFRESH_TOKEN` | 401 | refresh cookie missing, expired, revoked or reused |
@@ -106,6 +106,35 @@ Missing/incorrect collection secrets return `401 UNAUTHORIZED` without storage o
 Success: `200 { "fetched": 1, "inserted": 1, "rejected": 0 }`. Resubmitting the same source timestamp
 is safe (`inserted: 0`). New inserts invalidate the price caches. A body with no `points` retains
 the legacy behavior: the API fetches BTMC itself. Worker mode is unchanged.
+
+### `POST /internal/prices/import`
+
+Available in `COLLECTOR_MODE=http`. Requires `Authorization: Bearer <COLLECT_SECRET>`;
+user JWTs do not authorize imports. This is a gold-price-only transfer endpoint.
+
+```json
+{
+  "points": [{
+    "source": "btmc-daily",
+    "productCode": "SJC_1L",
+    "buyPrice": "129500000.25",
+    "sellPrice": "136000000.50",
+    "sourceUpdatedAt": "2026-11-27T10:00:00.000Z",
+    "fetchedAt": "2026-11-28T03:30:00.000Z"
+  }]
+}
+```
+
+One to 100 rows. Accepted sources: `btmc`, `btmc-daily`; product: `SJC_1L`. Unknown fields,
+invalid decimals and invalid/future timestamps return `400 VALIDATION_ERROR`. Sane price bounds
+and sell >= buy are checked for the entire batch before writing; violations return
+`422 VALIDATION_ERROR`. Historical rows are not compared against today's quote for jump detection.
+
+`200 { "received": 1, "inserted": 1, "skipped": 0 }`, with `Cache-Control: no-store`.
+Duplicates on `(source, productCode, sourceUpdatedAt)` are skipped, preserving the existing row.
+Original source and timestamps are retained; IDs are generated. Price caches are invalidated,
+but the live collection freshness marker is not updated. No user/portfolio/transaction data is
+accepted. See [the transfer guide](transfer-gold-prices.md).
 
 ## Auth
 

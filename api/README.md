@@ -29,6 +29,7 @@ Generate the JWT secrets with `openssl rand -base64 48` (two different values).
 | `npm test` | unit tests (no database needed) |
 | `npm run test:e2e` | e2e tests against `<db>_test` and Redis db 15 derived from `.env` (needs local postgres + redis) |
 | `npm run price:fetch` | fetch the current SJC bar price once from the source and print it (no DB) |
+| `npm run price:transfer -- --dry-run` | validate local gold prices for transfer; use `--target https://<api> --apply` with the destination collection secret on stdin to upload. See [the transfer guide](docs/transfer-gold-prices.md) for Docker commands and retry behavior |
 | `npm run price:backfill -- --days 30` | import daily history (`--from/--to yyyy-mm-dd`, `--year-to-date`, `--dry-run`; `npm run price:backfill:ytd` = from 1 January, `npm run price:backfill:1y` = last 365 days); in Docker: `docker compose exec api node dist/collector/cli/backfill.js --days 30` |
 
 ## Configuration

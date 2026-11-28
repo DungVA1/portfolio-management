@@ -133,6 +133,11 @@ GitHub repository: variable `API_URL` = `https://<api>.vercel.app`, secret `COLL
 
 ## How deployment works
 
+To copy existing local gold-price history into the hosted database through HTTPS, deploy the API
+import endpoint first, then follow [the gold-price transfer guide](../api/docs/transfer-gold-prices.md).
+It supports dry runs and Docker, preserves source/timestamps, skips duplicates and transfers no
+user or portfolio records. It does not require BTMC access from Vercel or the destination DB URL.
+
 Vercel builds each app from its configured Root Directory with that project's own environment
 variables. GitHub Actions retains the existing lint, typecheck, test and Docker-build jobs;
 these jobs do not deploy. Vercel deployments and Actions checks run independently by default.
