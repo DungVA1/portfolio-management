@@ -160,7 +160,7 @@ describe('api .env.example', () => {
   it('documents the same defaults as the schema', () => {
     const parsedDefaults = parseEnv(valid());
     if (!parsedDefaults.success) throw new Error('valid() must parse');
-    const defaults = parsedDefaults.env as Record<string, unknown>;
+    const defaults: Record<string, string | number | boolean | undefined> = parsedDefaults.env;
     const required = new Set(Object.keys(valid()));
     for (const key of schemaKeys) {
       if (required.has(key)) continue;
