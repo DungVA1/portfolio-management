@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# env files: never commit; only the template is versioned
+.env
+.env.*
+!.env.example

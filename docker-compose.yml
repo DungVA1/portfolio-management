@@ -1,0 +1,156 @@
+# LOCAL DEVELOPMENT ONLY. Not used for production deployments.
+# In production, api and web are built and deployed separately (each with its own env),
+# and PostgreSQL / Redis are managed services.
+#
+# This file lives at the repo root, next to api/ and web/ (one repository, two independently deployed apps).
+#
+# One-time setup:
+#   cp .env.example .env                          # local infra credentials
+#   cp api/.env.example api/.env                  # api env; use the same DB/Redis passwords as .env
+#   cp web/.env.example web/.env.local            # web env
+#
+# Whole stack (postgres, redis, migrate, api, web), built from the Dockerfiles:
+#   docker compose up --build
+#
+# Daily development with hot reload (apps run on the host with npm):
+#   docker compose up -d postgres redis
+#   (cd api && npm run start:dev)   and   (cd web && npm run dev)
+#
+# Optional tools:
+#   docker compose --profile tools up -d adminer
+#
+# Each app reads its OWN env file; only host-specific values (DB/Redis hosts, ports, internal API URL)
+# are overridden here. Required values use ${VAR:?message}. Defaults written as ${VAR:-default} must
+# match the defaults documented in .env.example (checked by scripts/check-local-env.mjs).
+
+name: portfolios-local
+
+services:
+  # ---------- PostgreSQL (with pgvector, ready for future AI features) ----------
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-portfolios}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (alphanumeric only)}
+      POSTGRES_DB: ${POSTGRES_DB:-portfolios}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      # bound to localhost only, never exposed to the network
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [local]
+
+  # ---------- Redis (cache, BullMQ, rate-limit store) ----------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (alphanumeric only)}", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [local]
+
+  # ---------- Database UI (profile "tools") ----------
+  adminer:
+    image: adminer:4
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [local]
+
+  # ---------- Applications, built from each repo's Dockerfile ----------
+  migrate:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    image: portfolios-api:local
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-portfolios}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-portfolios}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [local]
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    image: portfolios-api:local
+    restart: unless-stopped
+    # the api's own env file; only the values below are overridden for the Docker network
+    env_file:
+      - path: ./api/.env
+        required: true
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-portfolios}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-portfolios}?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks: [local]
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        # inlined into the browser bundle at build time (local only: the browser reaches the published api port)
+        NEXT_PUBLIC_API_URL: http://localhost:3001
+    image: portfolios-web:local
+    restart: unless-stopped
+    env_file:
+      - path: ./web/.env.local
+        required: true
+    environment:
+      PORT: 3000
+      # server-side rendering reaches the api over the Docker network
+      INTERNAL_API_URL: http://api:3001
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [local]
+
+networks:
+  local:
+
+volumes:
+  postgres_data:
+  redis_data:

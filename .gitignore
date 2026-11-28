@@ -1,0 +1,18 @@
+# dependencies and build output (each app also has its own .gitignore)
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+api/src/generated/
+
+# env files: never commit; only templates are versioned
+.env
+.env.*
+!.env.example
+
+# backups of the old per-app git histories (local only)
+.git-backup/
+
+.DS_Store

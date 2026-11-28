@@ -1,0 +1,90 @@
+// PLAN.md section 5. Money and quantities use Decimal, never float. Timestamps are timestamptz (UTC).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Unit {
+  CHI
+  CAY // = LUONG = 10 chi
+  GRAM // 1 chi = 3.75 g
+}
+
+enum TxType {
+  BUY
+  SELL
+}
+
+enum AssetType {
+  GOLD // add COIN etc. later
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  portfolios    Portfolio[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique // HMAC-SHA256 of the raw token, never the raw token
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Portfolio {
+  id           String        @id @default(uuid())
+  userId       String
+  name         String
+  assetType    AssetType     @default(GOLD)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Transaction {
+  id            String    @id @default(uuid())
+  portfolioId   String
+  type          TxType
+  productCode   String    @default("SJC_1L")
+  quantityChi   Decimal   @db.Decimal(18, 4) // normalised to chi, used for calculations
+  inputQuantity Decimal   @db.Decimal(18, 4) // number the user typed
+  inputUnit     Unit // unit the user typed
+  pricePerChi   Decimal   @db.Decimal(20, 4) // VND per chi, normalised
+  occurredAt    DateTime  @db.Timestamptz(3)
+  note          String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId, occurredAt])
+}
+
+model GoldPrice {
+  id              String   @id @default(uuid())
+  source          String // "btmc", ...
+  productCode     String // "SJC_1L"
+  buyPrice        Decimal  @db.Decimal(20, 2) // price the shop buys at, VND per luong
+  sellPrice       Decimal  @db.Decimal(20, 2) // price the shop sells at, VND per luong
+  sourceUpdatedAt DateTime @db.Timestamptz(3) // time the source published the price
+  fetchedAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([source, productCode, sourceUpdatedAt])
+  @@index([productCode, sourceUpdatedAt(sort: Desc)])
+}

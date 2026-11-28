@@ -1,0 +1,683 @@
+# PLAN: SJC Gold Price Tracker and Portfolio Manager
+
+> This file is the source of truth for Claude Code. Read all of it before writing code. Work through the phases in order; each phase must run end to end and have tests. If anything is unclear or cannot be verified, **ask the user**. Do not guess.
+
+**Language rule:** everything is in English: code, comments, identifiers, commit messages, docs, API messages and error codes, log messages, env var names and validation messages. The UI is internationalised (see section 10).
+
+## 1. Goals and scope
+
+- Collect SJC gold prices in Vietnam and store the history.
+- A **public home page (no login)** draws a chart of the gold price over time.
+- Logged-in users can create buy/sell gold transactions (price, quantity in chi/cay, time).
+- Portfolio summary: average cost, quantity by unit, chart over time of buys/sells, current value, profit/loss, total value across all portfolios.
+- Only the default **Gold** portfolio exists now, but the data model must allow other portfolios (Coin, ...) without structural changes.
+- **Out of scope for now:** OAuth, multiple real portfolios, mobile app, AI features (leave room, section 13), payments and paid plans (section 16: the app is **completely free** today; only the feature-gating skeleton is built).
+
+## 2. Decisions already made
+
+| Topic | Decision |
+|---|---|
+| Price source | **BTMC (btmc.vn) HTML, SJC bar row**, confirmed by the user on 2026-11-28 after the phase 0 spike found sjc.com.vn behind a Cloudflare challenge (`api/docs/price-source.md`) |
+| Gold type | SJC gold bars |
+| Portfolio valuation | Use the **sell price** (price the shop sells at, "gia ban ra"). Also show the **buy price** ("gia mua vao", what you get if you sell back) for comparison |
+| Cost basis | **Weighted average**, see section 8 |
+| Backend | NestJS (TypeScript) |
+| Frontend | Next.js (App Router) + TypeScript, responsive web first |
+| Database | PostgreSQL (pgvector image, ready for future AI use) |
+| Cache / queue / rate-limit store | Redis |
+| Auth | JWT (email + password). OAuth later |
+| Rate limiting | Required on the public chart/price API and on auth endpoints |
+| Passwords | Hashed with argon2id before storing; never store or log a plain password |
+| Configuration | **Each app has its own env file and its own validated schema** (section 4). Nothing is shared between api and web at runtime |
+| Deployment | **api and web are built and deployed separately on different nodes**, each with its own image and env. The root `docker-compose.yml` and root `.env` are **local development only** |
+| Monetisation | Free today. All features go through an **entitlements** layer from day one so paid plans can be enabled later (section 16) |
+
+## 3. Architecture and folder structure
+
+```
+<parent folder>/                    # LOCAL DEVELOPMENT helpers only, never deployed
+├── docker-compose.yml          # local postgres, redis, adminer (+ optional "app" profile to run the built images)
+├── .env.example                # local infrastructure credentials only; copy to .env (never commit)
+├── scripts/
+│   └── check-local-env.mjs     # CI check: root .env.example and docker-compose.yml agree (section 4.6)
+└── portfolios-management/
+    ├── PLAN.md                 # this file
+    ├── docs/                   # price-source.md etc.
+    ├── api/                    # NestJS, deployed on its own node
+    │   ├── Dockerfile
+    │   ├── .env.example        # the api's env contract; copy to api/.env for local dev
+    │   ├── prisma/schema.prisma
+    │   └── src/
+    │       ├── main.ts
+    │       ├── app.module.ts
+    │       ├── common/         # filters, interceptors, decimal utils, units, features
+    │       ├── config/env.ts   # the ONLY place in api that reads process.env (section 4)
+    │       ├── prisma/         # PrismaModule, PrismaService
+    │       ├── auth/           # register, login, refresh, guards
+    │       ├── users/
+    │       ├── prices/         # public chart API, current price service
+    │       ├── collector/      # price collection job + adapters/
+    │       ├── portfolios/
+    │       ├── transactions/
+    │       ├── analytics/      # cost basis, P&L, value-over-time series
+    │       ├── health/
+    │       ├── entitlements/   # feature access by plan (section 16), built in phase 2
+    │       ├── billing/        # placeholder only (section 16), built in phase 5
+    │       └── ai/             # placeholder only (section 13), not built yet
+    └── web/                    # Next.js, deployed on its own node
+        ├── Dockerfile
+        ├── .env.example        # the web's env contract; copy to web/.env.local for local dev
+        ├── public/             # keep this folder (add .gitkeep); the Dockerfile copies it
+        └── src/
+            ├── env.ts          # the ONLY place in web that reads process.env (section 4)
+            └── app/ ...
+```
+
+> **Layout decision (2026-11-28, user):** one git repository (monorepo) holds `api/`, `web/`, the
+> single local `docker-compose.yml`, the root `.env.example`, `scripts/check-local-env.mjs` and this
+> plan. `docker compose up --build` builds and runs the whole stack locally. api and web are still
+> built and deployed **independently**: `.github/workflows/api.yml` and `web.yml` run only when their
+> own folder changes, each builds its own image with its own env (section 4.5).
+
+Technology details:
+
+- **API:** NestJS, Prisma ORM, `@nestjs/config`, `@nestjs/jwt`, `@nestjs/throttler` with Redis storage, BullMQ (price collection job), `argon2`, `zod` (env and input validation; `class-validator` is acceptable for DTOs), `helmet`, Swagger (`@nestjs/swagger`), `decimal.js` for money math.
+- **Web:** Next.js, Tailwind, ECharts or Recharts, TanStack Query, react-hook-form + zod, `next-intl` (or equivalent) for i18n.
+- **Tests:** Jest (api), Vitest or Jest + Testing Library (web), Playwright for a few key end-to-end flows at the end.
+- **Conventions:** `npm` (with `package-lock.json`, because the Dockerfiles use `npm ci`). Node 22. **Keep `prisma` in `dependencies`** (not devDependencies) so the production image can run `prisma migrate deploy`. With Prisma 7 or later (needs `prisma.config.ts`), add `COPY prisma.config.ts ./` to the runtime stage of `api/Dockerfile` and verify that the `migrate` service succeeds with `docker compose up --build`.
+
+## 4. Environment configuration (load and validate everything)
+
+### 4.1 Principles
+
+1. **Each app owns its env contract.** Every env var an app uses is declared in that app's schema and validated at startup. Nothing reads `process.env` directly anywhere else.
+   - API: `api/src/config/env.ts` and `api/.env.example`. Web: `web/src/env.ts` and `web/.env.example`.
+   - The apps never import from each other and never read each other's env files. A variable needed by both is declared separately in each (for example the API URL).
+   - Enforce with ESLint `no-process-env` (or `n/no-process-env`), allowing it only in those two files and in framework config files that cannot import them (document each exception).
+2. **Fail fast.** On invalid or missing config the process prints one readable error listing **all** problems (variable name + reason) and exits with code 1. It must **never print the value** of a variable whose name contains `SECRET`, `PASSWORD`, `TOKEN`, or `KEY`, and must never print `DATABASE_URL` or `REDIS_URL` in full (they contain passwords).
+3. **Typed access.** Parse once, then inject a typed `Env` object (API: a Nest provider or `ConfigService<Env, true>`; web: import from `src/env.ts`). Code never parses strings itself.
+4. **No insecure defaults.** Secrets, URLs and passwords have no defaults. Only non-security tuning values (ports, TTLs, limits, cron) have defaults.
+5. **Production is stricter than development** (refinements in 4.3).
+6. **Parse carefully:**
+   - Booleans: **never** use `z.coerce.boolean()` (the string `"false"` becomes `true`). Accept exactly `"true"` or `"false"`.
+   - Numbers: `z.coerce.number().int()` plus explicit min/max. Reject `NaN` and empty strings.
+   - Empty string is treated as missing.
+   - Unknown variables in the environment are ignored (the container has `PATH`, etc.).
+
+### 4.2 Env files and variable reference
+
+api and web are deployed separately, so **each has its own env file and no variable file is shared**. The repo root `.env` exists only to run local infrastructure.
+
+| File | Used by | Where it is used | Committed template |
+|---|---|---|---|
+| `api/.env` | api | Local development only. In production the api node gets the same variables from its own secret manager or platform environment | `api/.env.example` |
+| `web/.env.local` | web | Local development only. In production the web node / build pipeline provides them | `web/.env.example` |
+| `.env` (repo root) | docker compose | **Local development only**: local PostgreSQL, Redis and adminer. Never deployed, never read by api or web | `.env.example` |
+
+**api (`api/.env.example`)**
+
+| Variable | Required | Rule | Default |
+|---|---|---|---|
+| `NODE_ENV` | no | `development` \| `test` \| `production` | `development` |
+| `PORT` | no | integer 1-65535 | `3001` |
+| `TZ` | no | valid IANA time zone | `Asia/Ho_Chi_Minh` |
+| `DATABASE_URL` | **yes** | `postgres://` or `postgresql://` URL | none |
+| `REDIS_URL` | **yes** | `redis://` or `rediss://` URL | none |
+| `WEB_ORIGIN` | **yes** | URL of the web app (CORS); `https` in production | none |
+| `JWT_ACCESS_SECRET` | **yes** | at least 32 characters | none |
+| `JWT_REFRESH_SECRET` | **yes** | at least 32 characters, **different** from the access secret | none |
+| `JWT_ACCESS_TTL` | no | duration like `15m`, `1h`, `30d` | `15m` |
+| `JWT_REFRESH_TTL` | no | duration like `15m`, `1h`, `30d` | `30d` |
+| `THROTTLE_PUBLIC_LIMIT` | no | integer >= 1 | `60` |
+| `THROTTLE_PUBLIC_TTL_SECONDS` | no | integer >= 1 | `60` |
+| `THROTTLE_AUTH_LIMIT` | no | integer >= 1 | `10` |
+| `THROTTLE_AUTH_TTL_SECONDS` | no | integer >= 1 | `60` |
+| `TRUST_PROXY` | no | `true` \| `false` | `false` |
+| `BILLING_ENABLED` | no | `true` \| `false` | `false` |
+| `PRICE_SOURCE` | no | `btmc` (only sources with an adapter; sjc.com.vn blocks automated access, see `api/docs/price-source.md`) | `btmc` |
+| `PRICE_CRON` | no | valid 5-field cron expression | `*/30 8-18 * * *` |
+
+**web (`web/.env.example`)**
+
+| Variable | Required | Rule | Default |
+|---|---|---|---|
+| `NODE_ENV` | no | `development` \| `test` \| `production` | `development` |
+| `PORT` | no | integer 1-65535 | `3000` |
+| `NEXT_PUBLIC_API_URL` | **yes** | URL of the API as seen by the **browser**. Inlined at build time (also a Docker build arg) | none |
+| `INTERNAL_API_URL` | **yes** | URL the Next.js **server** uses to reach the API from the web node (may equal the public URL) | none |
+
+**repo root (`.env.example`, local infrastructure only)**
+
+| Variable | Required | Rule | Default |
+|---|---|---|---|
+| `POSTGRES_USER` | no | non-empty | `portfolios` |
+| `POSTGRES_PASSWORD` | **yes** | alphanumeric only (embedded in URLs) | none |
+| `POSTGRES_DB` | no | non-empty | `portfolios` |
+| `POSTGRES_PORT` | no | integer 1-65535 | `5432` |
+| `REDIS_PASSWORD` | **yes** | alphanumeric only (embedded in URLs) | none |
+| `REDIS_PORT` | no | integer 1-65535 | `6379` |
+| `ADMINER_PORT` | no | integer 1-65535 | `8080` |
+
+### 4.3 Reference schema for the API (adapt to the installed zod version)
+
+```ts
+// api/src/config/env.ts
+import { z } from 'zod';
+
+const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+const port = z.coerce.number().int().min(1).max(65535);
+const positiveInt = z.coerce.number().int().min(1);
+const duration = z.string().regex(/^\d+(ms|s|m|h|d)$/, 'must look like 15m, 1h or 30d');
+const secret = z.string().min(32, 'must be at least 32 characters');
+const PLACEHOLDERS = /(change.?me|secret|password|example|test|default)/i;
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: port.default(3001),
+    TZ: z.string().refine(isValidTimeZone, 'must be a valid IANA time zone').default('Asia/Ho_Chi_Minh'),
+
+    DATABASE_URL: z.string().url().refine((u) => /^postgres(ql)?:\/\//.test(u), 'must be a postgres:// URL'),
+    REDIS_URL: z.string().url().refine((u) => /^rediss?:\/\//.test(u), 'must be a redis:// URL'),
+    WEB_ORIGIN: z.string().url(),
+
+    JWT_ACCESS_SECRET: secret,
+    JWT_REFRESH_SECRET: secret,
+    JWT_ACCESS_TTL: duration.default('15m'),
+    JWT_REFRESH_TTL: duration.default('30d'),
+
+    THROTTLE_PUBLIC_LIMIT: positiveInt.default(60),
+    THROTTLE_PUBLIC_TTL_SECONDS: positiveInt.default(60),
+    THROTTLE_AUTH_LIMIT: positiveInt.default(10),
+    THROTTLE_AUTH_TTL_SECONDS: positiveInt.default(60),
+
+    TRUST_PROXY: bool.default('false'),
+    BILLING_ENABLED: bool.default('false'),
+
+    PRICE_SOURCE: z.enum(['sjc', 'pnj', 'btmc']).default('sjc'),
+    PRICE_CRON: z.string().refine(isValidCron, 'must be a valid 5-field cron expression').default('*/30 8-18 * * *'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['JWT_REFRESH_SECRET'], message: 'must differ from JWT_ACCESS_SECRET' });
+    }
+    if (env.NODE_ENV === 'production') {
+      for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+        if (PLACEHOLDERS.test(env[k])) {
+          ctx.addIssue({ code: 'custom', path: [k], message: 'looks like a placeholder, generate a random value' });
+        }
+      }
+      if (!env.WEB_ORIGIN.startsWith('https://')) {
+        ctx.addIssue({ code: 'custom', path: ['WEB_ORIGIN'], message: 'must use https in production' });
+      }
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  // treat empty strings as missing
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v !== ''));
+  const result = envSchema.safeParse(cleaned);
+  if (!result.success) {
+    // print variable names and reasons only, never values
+    const lines = result.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    console.error(`Invalid environment configuration:\n${lines.join('\n')}`);
+    process.exit(1);
+  }
+  return result.data;
+}
+```
+
+Wire-up: call `loadEnv()` first in `main.ts` (before `NestFactory.create`) and also pass it as the `validate` option of `ConfigModule.forRoot({ isGlobal: true, validate: loadEnv })` so Nest injection uses the same typed object. Use `app.set('trust proxy', env.TRUST_PROXY)` and the throttler/JWT/CORS settings from the typed `Env` only.
+
+### 4.4 Web
+
+- `web/src/env.ts` has two zod schemas: **server** (`INTERNAL_API_URL`, `NODE_ENV`) and **client** (`NEXT_PUBLIC_API_URL`).
+- Validate at **build time** by importing `src/env.ts` from `next.config.ts` (a bad `NEXT_PUBLIC_API_URL` must fail `next build`) and at **server start** (`instrumentation.ts` `register()`).
+- `NEXT_PUBLIC_*` values are inlined at build time, so each must be referenced as a literal `process.env.NEXT_PUBLIC_API_URL` in `env.ts` (not via a dynamic key), and the Docker build must pass it as a build arg (the Dockerfile and compose already do).
+- Never import the server schema into client components.
+
+### 4.5 Separate deployment of api and web
+
+- api and web have separate images, CI jobs, env sources and release cycles. Neither reads the other's files at runtime or build time.
+- **Production env comes from each node's own secret manager or platform environment**, not from files in the repo. PostgreSQL and Redis are managed services; the api gets their URLs through `DATABASE_URL` and `REDIS_URL`. The root `docker-compose.yml` and root `.env` are not used in production.
+- Values that must agree across the two deployments are documented in both `.env.example` files, not shared through a file:
+  - api `WEB_ORIGIN` must equal the web app's public origin.
+  - web `NEXT_PUBLIC_API_URL` must equal the api's public URL. It is baked into the web bundle, so changing it requires **rebuilding the web image** (CI passes `--build-arg NEXT_PUBLIC_API_URL=...` per environment).
+  - web `INTERNAL_API_URL` is whatever address the web node can use to reach the api.
+- Local development: copy `api/.env.example` to `api/.env` and `web/.env.example` to `web/.env.local` and run each app with npm. The credentials inside `DATABASE_URL` / `REDIS_URL` in `api/.env` must match the root `.env` used by the local compose infrastructure.
+- Optional local smoke test of the real images: `docker compose --profile app up --build`. The compose services use each app's own env file (`env_file`) and override only host-specific values (database and Redis hosts, ports, internal API URL).
+
+### 4.6 Tests and CI checks
+
+Each app is self-validating and does not depend on the other app or on root files:
+
+- **api tests:** valid config; each required variable missing; malformed URL; non-numeric port; `"false"` parses to `false`; short secret; equal JWT secrets; production rejects placeholder secrets and an `http` origin; error output never contains secret values.
+- **api `.env.example` test:** every key in `api/.env.example` exists in the schema and every schema key is in the file; secret values in the example are empty or obviously fake; the example documents the same defaults as the schema.
+- **web tests and `web/.env.example` test:** the same checks for the web schemas.
+- **Root `scripts/check-local-env.mjs`** (only relevant for local development) fails when: a variable in the root `.env.example` is not used by `docker-compose.yml` or the other way round; a compose default differs from the documented default; or a variable overridden under the `api`/`web` services is unknown to that app's schema.
+
+## 5. Data model (Prisma, sketch)
+
+Money and quantities use `Decimal`, **never float**. Timestamps are `timestamptz` (UTC); display in `Asia/Ho_Chi_Minh`.
+
+```prisma
+enum Unit { CHI  CAY  GRAM }          // CAY = LUONG = 10 chi; 1 chi = 3.75 g
+enum TxType { BUY  SELL }
+enum AssetType { GOLD }               // add COIN etc. later
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  portfolios   Portfolio[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique        // store a hash, never the raw token
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Portfolio {
+  id        String    @id @default(uuid())
+  userId    String
+  name      String
+  assetType AssetType @default(GOLD)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  @@index([userId])
+}
+
+model Transaction {
+  id            String   @id @default(uuid())
+  portfolioId   String
+  type          TxType
+  productCode   String   @default("SJC_1L")    // SJC gold type
+  quantityChi   Decimal  @db.Decimal(18, 4)    // normalised to chi, used for calculations
+  inputQuantity Decimal  @db.Decimal(18, 4)    // number the user typed
+  inputUnit     Unit                           // unit the user typed
+  pricePerChi   Decimal  @db.Decimal(20, 4)    // VND per chi, normalised
+  occurredAt    DateTime                       // when the buy/sell happened
+  note          String?
+  createdAt     DateTime @default(now())
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  @@index([portfolioId, occurredAt])
+}
+
+model GoldPrice {
+  id              String   @id @default(uuid())
+  source          String                      // "sjc", "pnj", ...
+  productCode     String                      // "SJC_1L"
+  buyPrice        Decimal  @db.Decimal(20, 2) // price the shop buys at, VND per luong (as published)
+  sellPrice       Decimal  @db.Decimal(20, 2) // price the shop sells at, VND per luong
+  sourceUpdatedAt DateTime                    // time the source published the price
+  fetchedAt       DateTime @default(now())
+  @@unique([source, productCode, sourceUpdatedAt])  // prevents duplicate rows
+  @@index([productCode, sourceUpdatedAt(sort: Desc)])
+}
+```
+
+Notes:
+- Source prices are stored in **VND per luong** exactly as SJC publishes them. Calculations convert to VND per chi (`price / 10`).
+- Unit conversion constants live in one place (`common/units.ts`) and have unit tests.
+- Every query on `Portfolio`/`Transaction` **must filter by the authenticated user's id** (prevents IDOR). Add tests proving user A cannot read or change user B's data.
+
+## 6. API (REST, prefix `/api/v1`)
+
+Public (rate limited):
+- `GET /prices/latest?product=SJC_1L`: current buy and sell price and update time.
+- `GET /prices/history?product=SJC_1L&range=7d|30d|90d|1y|all`: points for the chart. `1y` and `all` are downsampled per day. Redis cache plus a `Cache-Control` header.
+- `GET /health`
+
+Auth:
+- `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` (includes `entitlements`, section 16)
+
+Authenticated:
+- `GET /portfolios`, `POST /portfolios` (the default "Gold" portfolio is created at registration)
+- `GET /portfolios/:id/transactions`, `POST ...`, `PATCH /transactions/:id`, `DELETE /transactions/:id`
+- `GET /portfolios/:id/summary`: quantity (chi/cay/gram), average cost, value at sell price, value at buy price, difference, unrealised and realised P&L
+- `GET /portfolios/:id/timeline`: portfolio value series over time plus buy/sell points to overlay on the price chart
+- `GET /summary`: totals across all portfolios
+
+Document with Swagger at `/api/docs` (disabled or protected in production). Error responses use stable machine-readable codes (for example `VALIDATION_ERROR`, `INSUFFICIENT_QUANTITY`, `FEATURE_LOCKED`, `RATE_LIMITED`).
+
+## 7. SJC price collection
+
+**This is the biggest risk in the project.** When this plan was written, the SJC site blocked automated access (bot detection), so **the data endpoint has not been verified**. Do not guess it.
+
+Phase 0 (spike) must:
+1. Open https://sjc.com.vn/bieu-do-gia-vang in a browser, then DevTools > Network > filter XHR/Fetch, and find the request that returns the chart/price data. (Unverified hint: SJC has used an endpoint of the form `/GoldPrice/Services/PriceService.ashx`; treat it only as a clue.) Record URL, method, parameters, response format, price unit and time zone.
+2. Try calling it from a server at a low rate with an honest User-Agent. Read SJC's terms of use and robots rules.
+3. **If SJC blocks bots, do not try to bypass the bot protection.** Use a fallback source or ask the user. Options: PNJ and Bao Tin Minh Chau also list SJC bars; a third-party aggregator API that needs a key; or contact SJC for access.
+4. Write the result to `portfolios-management/docs/price-source.md` and ask the user to confirm the source before phase 1.
+
+Required design:
+- `PriceSourceAdapter { fetchLatest(): Promise<PricePoint[]>; fetchHistory?(from, to): Promise<PricePoint[]> }`, one class per source in `collector/adapters/`. Switching source must not affect the rest of the app.
+- A BullMQ job runs on `PRICE_CRON` (default: every 30 minutes during trading hours, plus an end-of-day snapshot). Idempotent thanks to the unique `(source, productCode, sourceUpdatedAt)`.
+- Retry with backoff; **log a clear alert after consecutive failures** (later wire to Sentry). Keep serving the last known price; never return an empty price to users.
+- Validate source data before writing (price > 0, sell >= buy, no absurd jump). Reject and log bad data.
+- Provide a one-off backfill command if the source supports history.
+
+## 8. Calculation logic (the easiest part to get wrong; test heavily)
+
+All math uses `Decimal`, normalised to **chi**.
+
+**Weighted-average cost:** iterate transactions by `occurredAt` ascending.
+- BUY `q` chi at price `p`: `avg = (qty*avg + q*p) / (qty + q)`; `qty += q`.
+- SELL `q` chi at price `p`: `avg` unchanged; `realisedPnl += q * (p - avg)`; `qty -= q`.
+- If `qty` reaches 0, reset `avg` to 0.
+- Back-dated, edited or deleted transactions: **replay the whole history** in time order. If `qty < 0` at any point, reject with HTTP 422 and a clear message.
+
+**Valuation:**
+- `value at sell price = qty * currentSellPricePerChi` (primary value shown for the portfolio).
+- `value at buy price = qty * currentBuyPricePerChi` (what you would receive by selling back).
+- Show the difference between the two values (the spread) clearly.
+- Unrealised P&L: by sell price (primary) and by buy price (comparison); `= value - qty * avg`.
+- Total across portfolios: sum of portfolios (only Gold for now).
+
+**Timeline:** for each time point, portfolio value = `qty at that time * sell price at that time`. Mark buy/sell points on the price chart.
+
+Required tests: several buys at different prices, partial sell, sell everything then buy again, back-dated entry, selling more than held (must fail), chi/cay/gram conversion, rounding.
+
+## 9. Security
+
+- Passwords: `argon2id`, minimum length policy. Never log passwords, tokens or the Authorization header.
+- JWT: **short-lived access token (15 minutes)** plus **refresh token** (30 days) in an `httpOnly; Secure; SameSite=Lax` cookie. Refresh tokens are stored **hashed**, rotated on every use and revoked on logout. The frontend keeps the access token in memory, not in localStorage.
+- **Same-site deployment:** because api and web run on different nodes, host them on subdomains of one registrable domain (for example `app.example.com` and `api.example.com`) so the refresh cookie works with `SameSite=Lax`. CORS allows only `WEB_ORIGIN` with `credentials: true`. If they must be on different registrable domains, the cookie needs `SameSite=None; Secure` plus explicit CSRF protection; decide that before deploying.
+- JWT secrets come from env (validated in section 4), two different secrets for access and refresh. The app **refuses to start** if a secret is missing or weak.
+- Rate limits (`@nestjs/throttler`, stored in Redis so multiple instances share counters):
+  - Public price/chart API: default 60 requests/minute/IP (`THROTTLE_PUBLIC_*`).
+  - `POST /auth/login`, `/auth/register`, `/auth/refresh`: stricter (default 10/minute/IP, plus per-email for login) (`THROTTLE_AUTH_*`).
+  - Return `429` with `Retry-After`. Behind a reverse proxy, enable `TRUST_PROXY` so the real client IP is used.
+- `helmet`, CORS restricted to `WEB_ORIGIN`, validate all input (whitelist, forbid unknown fields), no stack traces in production responses.
+- Prevent IDOR: every user-data query filters by the `userId` from the token.
+- Containers run as a non-root user; no secrets baked into images.
+- Personal financial data is sensitive: HTTPS in production, encrypted DB backups, and a privacy policy page before public launch.
+- If you notice a vulnerability or unsafe setup (even outside the current task), **report it to the user**.
+
+## 10. Frontend (responsive, mobile-first)
+
+Pages:
+- `/` Public home: current sell/buy price, spread, price chart with filters 7 days / 30 days / 90 days / 1 year / all.
+- `/login`, `/register`
+- `/portfolio` Overview: total value, P&L, Gold portfolio (quantity in chi/cay, average cost, value at sell price vs buy price).
+- `/portfolio/[id]` Detail: price chart with buy/sell markers, portfolio value chart over time, transactions table, add/edit/delete transaction form (buy or sell, price, quantity + unit, time).
+
+Requirements: i18n-ready with **English as the source language** (default locale `en`) and Vietnamese as a second locale (`vi`); currency formatted per locale (VND, for example `1,234,567 VND` in `en` and `1.234.567 d` in `vi`); Vietnam time zone for all displayed times; clear loading, error and empty states; show "updated at ..." and warn when the price is stale; usable at 360px width.
+
+Config: `next.config` must set `output: 'standalone'` (the Dockerfile depends on it). Env handling is in section 4.4.
+
+## 11. Phases
+
+Each phase: create a branch, make small commits, include tests, and run with `docker compose up`.
+
+**Phase 0 - Price source spike (1-2 days)**
+- [ ] Find and verify the SJC data endpoint (section 7) and write `docs/price-source.md`.
+- [ ] Agree the primary and fallback source with the user.
+- Done when: a script fetches SJC buy and sell prices with confirmed unit and time zone.
+
+**Phase 1 - Foundation and gold prices (1-2 weeks)**
+- [ ] Scaffold NestJS (`api/`) and Next.js (`web/`), lint, format, CI (GitHub Actions: lint, test, build image) with separate pipelines for api and web.
+- [ ] **Env loading and validation, separately in api and web (section 4)** with their tests, each app's `.env.example` test, the ESLint `no-process-env` rule, and `scripts/check-local-env.mjs` for the local compose files.
+- [ ] Prisma `GoldPrice` schema and migration; `/health`.
+- [ ] SJC adapter plus collector job, retry and validation; backfill if available.
+- [ ] `GET /prices/latest`, `/prices/history` with Redis cache and rate limiting.
+- [ ] Home page with chart and filters.
+- Done when: `docker compose up` runs the whole stack, the home page draws a chart from real data, exceeding the rate limit returns 429, and starting with a missing or invalid env var fails with a clear message.
+
+**Phase 2 - Login and transactions (1-2 weeks)**
+- [ ] User, RefreshToken, register/login/refresh/logout, JWT guard, argon2id.
+- [ ] Create the default "Gold" portfolio at registration.
+- [ ] Transaction CRUD with unit conversion and validation (positive numbers, cannot sell more than held).
+- [ ] Login/register UI and transaction form.
+- [ ] Entitlements skeleton (sections 16.3, 16.4): `FEATURES`, `EntitlementsService`, `@RequireFeature`, `GET /auth/me` returns entitlements, `BILLING_ENABLED=false` unlocks everything. No plan or payment tables yet.
+- Done when: data isolation tests between two users pass; auth rate limits work; guard tests pass in both `BILLING_ENABLED` modes.
+
+**Phase 3 - Portfolio summary (1-2 weeks)**
+- [ ] `analytics` module following section 8, with a full unit test suite.
+- [ ] `summary`, `timeline`, totals across portfolios.
+- [ ] Overview and detail pages, price chart with buy/sell markers.
+- Done when: numbers match a hand-built spreadsheet for at least 3 sample scenarios.
+
+**Phase 4 - Polish (1 week)**
+- [ ] Mobile responsiveness, error/empty states, CSV export of transactions.
+- [ ] Playwright e2e for: view chart, register, add a transaction, view summary.
+- [ ] Sentry or equivalent, DB backups, deployment guide, security review (section 9).
+
+**Phase 5 - Paid plans (future, only when the user asks)**
+- Follow sections 16.5 to 16.8. Do not start before the decisions in 16.9 are made.
+
+## 12. Docker and local development
+
+The root `docker-compose.yml` and `.env` are for **local development only**. api and web each have their own Dockerfile and are built and deployed independently (section 4.5).
+
+```bash
+# one-time setup (run from the folder containing docker-compose.yml)
+cp .env.example .env                                              # local infra credentials
+cp portfolios-management/api/.env.example portfolios-management/api/.env
+cp portfolios-management/web/.env.example portfolios-management/web/.env.local
+# fill in the secrets; use the same DB/Redis credentials in api/.env as in the root .env
+
+docker compose up -d                                # local postgres + redis
+(cd portfolios-management/api && npm run start:dev) # api with hot reload
+(cd portfolios-management/web && npm run dev)       # web with hot reload
+
+docker compose --profile tools up -d adminer        # inspect the DB when needed
+docker compose --profile app up --build             # optional: run the built api/web images locally
+```
+
+For the host-run api, apply migrations with `npx prisma migrate dev` inside `api/`. In the `app` profile the `migrate` service runs `prisma migrate deploy`. The same env validation applies in every mode.
+
+Production deployment of each app is out of scope here; each app only needs its image plus its own env values (section 4.5).
+
+## 13. Room for AI (not built yet)
+
+A future assistant may suggest buy/sell plans and investment strategy. To avoid rework:
+- Keep `analytics` and `prices` as pure services returning structured data (summary, timeline, price history) so a future `ai/` module can call them as tools for an LLM.
+- Postgres uses the **pgvector** image so embeddings (news, notes) can be stored if needed.
+- Redis and BullMQ can run asynchronous analysis jobs.
+- Wrap the LLM behind a `LlmProvider` interface so providers can be swapped; never call an LLM directly from a controller.
+- Send the LLM only minimal data (no emails, passwords or tokens). Show a clear notice: informational only, not financial advice.
+- Out of scope now: create no code for `ai/` beyond an empty folder or README.
+
+## 14. Open questions for the user
+
+1. Final price source if SJC blocks automated access (section 7).
+2. Which SJC products to track beyond the 1-luong bar (for example SJC rings, 1-5 chi items)? Default: `SJC_1L` only.
+3. Real collection frequency (default: every 30 minutes during trading hours).
+4. Production hosting (VPS or PaaS) to prepare HTTPS and backups.
+5. Default UI language: this plan uses English (`en`) as default with Vietnamese (`vi`) as a second locale. Confirm.
+
+## 15. Working rules for Claude Code
+
+- Do exactly one phase at a time and report briefly what was done and what is uncertain.
+- Do not add large libraries or change decisions in section 2 without asking.
+- Never commit `.env` or secrets. Never put real user data in tests.
+- All money and quantity logic needs tests before it is wired into the API.
+- Write everything in English (section header rule).
+- Never read `process.env` outside the two env modules (section 4). Any new env var must be added in the same change to that app's own schema, that app's own `.env.example`, the table in 4.2 and the tests. Touch the root `docker-compose.yml` or root `.env.example` only for local infrastructure. Never add a variable file shared by api and web.
+- When outside information (endpoint, terms, prices) cannot be verified, say it is unverified and ask.
+- Every new feature for logged-in users needs a feature key and must go through `EntitlementsService` (section 16), even while it is free. Do not scatter plan-name checks through the code.
+
+## 16. Paid plans and feature unlocking (designed now, app is FREE today)
+
+### 16.1 Principles
+
+- **There is no charging and no payment today.** Every user gets every feature. This section only makes sure today's code does not have to be rewritten when paid plans are enabled.
+- **Check access by feature, not by plan name.** Code asks "does this user have `alerts.price`?", never "is this user PRO?". Plans can then change, new plans can be added, and single features can be granted without touching business code.
+- **The server decides.** The frontend uses entitlements only to show or lock UI; every paid API endpoint is checked again on the backend.
+- **A new feature means a new feature key**, even while it is free.
+- Master switch `BILLING_ENABLED` (default `false`): when `false`, every user has every feature with no limits. When `true`, access comes from plans and subscriptions.
+
+### 16.2 Feature catalogue (feature keys, suggestions only)
+
+Define them as typed constants in `common/features.ts`, never as scattered strings.
+
+| Key | Type | Example Free plan | Example paid plan |
+|---|---|---|---|
+| `portfolio.max_count` | numeric limit | 1 (Gold only) | many portfolios |
+| `portfolio.max_transactions` | numeric limit | sensible cap | unlimited |
+| `portfolio.export_csv` | on/off | off or on | on |
+| `analytics.advanced` | on/off | off | on (advanced metrics, period comparison) |
+| `prices.history_full` | on/off | 1 year | full history |
+| `alerts.price` | on/off | off | price alerts by email/push |
+| `ai.advisor` | on/off | off | AI assistant (section 13) |
+
+These exist to design the structure. **Which features are paid is a business decision**, see 16.9.
+
+### 16.3 How entitlements are computed
+
+`EntitlementsService.forUser(userId)` returns:
+
+```ts
+type Entitlements = {
+  plan: string;                                  // "FREE", "PRO", ...
+  features: Record<FeatureKey, { enabled: boolean; limit?: number | null }>;
+  // limit = null means unlimited
+};
+```
+
+Resolution order:
+1. If `BILLING_ENABLED=false`: every feature `enabled=true`, `limit=null`.
+2. Otherwise take the plan from the active subscription (`ACTIVE`/`TRIALING` and within the period), or `FREE` if none.
+3. Apply `UserEntitlementOverride` rows (trials, beta testers, support grants) that have not expired; they override the plan.
+
+Cache the result in Redis with a short TTL (1-5 minutes) and **invalidate it immediately** when the user's subscription or overrides change.
+
+### 16.4 Usage in backend and frontend
+
+Backend:
+- Decorator `@RequireFeature(Feature.AlertsPrice)` plus `FeatureGuard`, running after `JwtAuthGuard`.
+- When locked, return **HTTP 403** with a stable body: `{ "code": "FEATURE_LOCKED", "feature": "alerts.price", "requiredPlan": "PRO" }`.
+- Numeric limits: `entitlements.assertWithinLimit(userId, Feature.PortfolioMaxCount, currentCount)`; when exceeded, 403 with `{ "code": "LIMIT_REACHED", "feature": "...", "limit": 1 }`.
+- `GET /auth/me` returns `entitlements` for the frontend. Add `GET /entitlements` if a refresh is needed.
+- **Never** write `if (user.plan === 'PRO')` in business code. All checks go through `EntitlementsService`.
+
+Frontend:
+- Hook `useEntitlements()` and component `<Feature name="alerts.price" fallback={<UpgradePrompt />}>`.
+- Locked features should show as **preview plus upgrade button** instead of being hidden. When `BILLING_ENABLED=false`, upgrade prompts never appear.
+- Handle the `FEATURE_LOCKED` / `LIMIT_REACHED` error codes from the API by opening an upgrade dialog, not a raw error.
+
+### 16.5 Additional data model (created in phase 5 only; additive migration, no change to existing tables)
+
+```prisma
+enum SubscriptionStatus { TRIALING ACTIVE PAST_DUE CANCELED EXPIRED }
+enum PaymentStatus { PENDING SUCCEEDED FAILED REFUNDED }
+
+model Plan {
+  id           String  @id @default(uuid())
+  code         String  @unique            // "FREE", "PRO"
+  name         String
+  priceMonthly Decimal? @db.Decimal(20, 2)
+  priceYearly  Decimal? @db.Decimal(20, 2)
+  currency     String  @default("VND")
+  isActive     Boolean @default(true)
+  features     PlanFeature[]
+}
+
+model PlanFeature {
+  planId     String
+  featureKey String
+  enabled    Boolean @default(true)
+  limit      Int?                          // null = unlimited
+  plan       Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  @@id([planId, featureKey])
+}
+
+model Subscription {
+  id                     String   @id @default(uuid())
+  userId                 String
+  planId                 String
+  status                 SubscriptionStatus
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  cancelAtPeriodEnd      Boolean  @default(false)
+  provider               String                 // "stripe", "payos", ...
+  providerSubscriptionId String?
+  createdAt              DateTime @default(now())
+  @@index([userId, status])
+}
+
+model Payment {
+  id                String   @id @default(uuid())
+  userId            String
+  subscriptionId    String?
+  provider          String
+  providerPaymentId String
+  amount            Decimal  @db.Decimal(20, 2)
+  currency          String
+  status            PaymentStatus
+  paidAt            DateTime?
+  createdAt         DateTime @default(now())
+  @@unique([provider, providerPaymentId])
+}
+
+model WebhookEvent {                         // prevents duplicate processing
+  id          String   @id @default(uuid())
+  provider    String
+  eventId     String
+  receivedAt  DateTime @default(now())
+  processedAt DateTime?
+  @@unique([provider, eventId])
+}
+
+model UserEntitlementOverride {
+  id         String    @id @default(uuid())
+  userId     String
+  featureKey String
+  enabled    Boolean
+  limit      Int?
+  expiresAt  DateTime?
+  reason     String                         // for example "beta tester", "30-day trial grant"
+  createdAt  DateTime  @default(now())
+  @@index([userId])
+}
+```
+
+`Plan` and `PlanFeature` are configuration data (seeded by migration or script), so changing plans does not require a code deploy.
+
+### 16.6 Payments (phase 5)
+
+- Wrap the provider behind `PaymentProvider { createCheckout(user, plan, period); parseWebhook(rawBody, headers); cancel(subscription) }` so providers can be swapped or combined.
+- Use the provider's **hosted checkout page**: our system **never receives or stores card numbers**, avoiding PCI scope.
+- Webhooks: verify the signature on the raw body, insert a `WebhookEvent` (unique) before processing to be **idempotent**, process asynchronously via BullMQ, and always return 2xx quickly.
+- The source of truth for subscription state is the provider webhook, **never the browser redirect** after payment.
+- Lifecycle: created, then `ACTIVE`; if not renewed at period end, `PAST_DUE` (a few grace days), then `EXPIRED` and back to FREE. A daily job sweeps expired subscriptions.
+- Cancel: `cancelAtPeriodEnd=true`; access continues until the paid period ends.
+- Downgrade: user data is **never deleted**. Anything above the Free limits (for example extra portfolios) becomes read-only.
+- The specific provider (an international card gateway, or a domestic one that supports bank QR/e-wallets) is **not chosen and not verified** (fees, onboarding requirements, recurring billing support). Research it and ask the user before coding.
+
+### 16.7 Security and legal
+
+- All billing endpoints require login and only touch the caller's own subscription/payments (prevents IDOR). The webhook endpoint is public but must verify signatures and has its own rate limit.
+- Do not log full payment payloads, signatures or secrets. Provider secrets come from env (added to the schema in section 4), never committed.
+- The endpoint that grants or overrides entitlements (`UserEntitlementOverride`) is admin-only and writes an audit log (who, when, why).
+- Before charging money prepare: terms of service, refund policy, privacy policy, invoicing and tax. Ask an accountant or lawyer about tax and e-invoicing; do not guess.
+- Paid investment/AI features still carry the notice "informational only, not financial advice".
+
+### 16.8 Do now in phase 2 (cheap, avoids rework)
+
+- [ ] `common/features.ts` with the feature keys.
+- [ ] `EntitlementsService`, `@RequireFeature`, `FeatureGuard`, `assertWithinLimit`; with `BILLING_ENABLED=false` everything is unlocked.
+- [ ] `GET /auth/me` includes `entitlements`.
+- [ ] Frontend `useEntitlements()` and `<Feature>`; no upgrade screen yet.
+- [ ] Tests: the guard locks correctly for a FREE user when `BILLING_ENABLED=true` and unlocks when `false`; overrides before and after expiry; cache invalidation when access changes.
+- **Not yet:** Plan/Subscription/Payment tables, payment integration, pricing page.
+
+### 16.9 Decisions the user must make before phase 5
+
+1. Which plans exist (Free plus one paid plan, or several tiers), their prices and billing periods.
+2. Which features stay free forever and which are paid (the table in 16.2 is only a suggestion).
+3. Whether there is a free trial and how long.
+4. Whether users who sign up during the free period keep their benefits (grandfathering). Decide **before** enabling charges because it affects user trust.
+5. The payment provider and the target customers (domestic, international).
+6. Who owns invoicing, tax and the refund policy.

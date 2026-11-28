@@ -1,0 +1,64 @@
+name: api
+
+# Runs only when this app (or this workflow) changes; api and web build and deploy independently.
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', '.github/workflows/api.yml']
+  pull_request:
+    paths: ['api/**', '.github/workflows/api.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: portfolios
+          POSTGRES_PASSWORD: ci0only0password
+          POSTGRES_DB: portfolios
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U portfolios" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+        env:
+          SCARF_ANALYTICS: 'false'
+      - name: Create CI-only api/.env (throwaway values for the service containers)
+        run: |
+          sed -e 's#postgresql://portfolios:REPLACE_ME@#postgresql://portfolios:ci0only0password@#' \
+              -e 's#redis://:REPLACE_ME@localhost:6379#redis://localhost:6379#' \
+              -e "s#^JWT_ACCESS_SECRET=.*#JWT_ACCESS_SECRET=$(openssl rand -base64 48 | tr -d '\n')#" \
+              -e "s#^JWT_REFRESH_SECRET=.*#JWT_REFRESH_SECRET=$(openssl rand -base64 48 | tr -d '\n')#" \
+              .env.example > .env
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:e2e
+
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t portfolios-api:${{ github.sha }} .

@@ -1,0 +1,194 @@
+# API contract (v1)
+
+Base URL: `<API_URL>/api/v1`. JSON in and out. Swagger UI at `/api/docs` (not in production).
+
+Conventions:
+
+- **Money and quantities are decimal strings** (for example `"136000000"`, `"2.5000"`), never floats.
+  Clients may convert to `Number` for charts only.
+- Gold prices from the source are **VND per luong** (`buyPrice`, `sellPrice`). Fields ending in
+  `PerChi` are VND per chi (`per luong / 10`).
+- Units: `CHI`, `CAY` (= luong = 10 chi), `GRAM` (1 chi = 3.75 g).
+- Times are ISO 8601 UTC strings. Display them in `Asia/Ho_Chi_Minh`.
+- Authenticated endpoints need `Authorization: Bearer <accessToken>`.
+- The refresh token is an `httpOnly` cookie named `refresh_token`, path `/api/v1/auth`. Browser calls
+  to `/auth/*` must use `credentials: 'include'`.
+
+## Errors
+
+```json
+{ "statusCode": 422, "code": "INSUFFICIENT_QUANTITY", "message": "Human readable message", "details": {} }
+```
+
+| code | status | notes |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | `details: [{ "path": "quantity", "message": "..." }]` |
+| `UNAUTHORIZED` | 401 | missing/invalid/expired access token |
+| `INVALID_CREDENTIALS` | 401 | login failed |
+| `INVALID_REFRESH_TOKEN` | 401 | refresh cookie missing, expired, revoked or reused |
+| `FORBIDDEN` | 403 | for example a bad `Origin` on cookie endpoints |
+| `FEATURE_LOCKED` | 403 | extra fields: `feature`, `requiredPlan` |
+| `LIMIT_REACHED` | 403 | extra fields: `feature`, `limit` |
+| `NOT_FOUND` | 404 | also used for resources owned by another user |
+| `EMAIL_TAKEN` | 409 | register with an existing email |
+| `INSUFFICIENT_QUANTITY` | 422 | the change would make the held quantity negative at some point in time. `details: { "transactionId": "...", "occurredAt": "...", "shortByChi": "1.0000" }` |
+| `RATE_LIMITED` | 429 | `Retry-After` header (seconds) |
+| `PRICE_NOT_AVAILABLE` | 503 | no price was ever collected |
+| `INTERNAL_ERROR` | 500 | no stack traces |
+
+## Public (rate limited)
+
+### `GET /health`
+`200 { "status": "ok", "checks": { "database": "ok", "redis": "ok" } }`, or `503` with `"status": "error"` and the failing check set to `"error"`.
+
+### `GET /prices/latest?product=SJC_1L`
+`product` is optional (default `SJC_1L`). `Cache-Control: public, max-age=60`.
+
+```json
+{
+  "productCode": "SJC_1L",
+  "source": "btmc",
+  "buyPrice": "129500000",
+  "sellPrice": "136000000",
+  "buyPricePerChi": "12950000",
+  "sellPricePerChi": "13600000",
+  "spread": "6500000",
+  "spreadPerChi": "650000",
+  "sourceUpdatedAt": "2026-11-27T09:37:00.000Z",
+  "lastCheckedAt": "2026-11-28T03:30:00.000Z",
+  "stale": false
+}
+```
+
+`lastCheckedAt` is the last successful collector run (may be `null`). `stale` is `true` when there was
+no successful run in the last 12 hours.
+
+### `GET /prices/history?product=SJC_1L&range=30d`
+`range`: `7d | 30d | 90d | 1y | all` (default `30d`). `1y` and `all` are downsampled to the last point
+of each day (Vietnam time). `Cache-Control: public, max-age=300`.
+
+```json
+{
+  "productCode": "SJC_1L",
+  "range": "30d",
+  "granularity": "raw",
+  "points": [{ "t": "2026-11-27T09:37:00.000Z", "buyPrice": "129500000", "sellPrice": "136000000" }]
+}
+```
+`granularity` is `raw` or `daily`. Points are sorted by `t` ascending.
+
+## Auth
+
+Login, register and refresh have a stricter rate limit (default 10 per minute per IP; login also per email).
+
+| Method and path | Body | Success |
+|---|---|---|
+| `POST /auth/register` | `{ "email", "password" }` (password 10 to 128 characters) | `201 AuthResponse` + refresh cookie. Creates the default "Gold" portfolio |
+| `POST /auth/login` | `{ "email", "password" }` | `200 AuthResponse` + refresh cookie |
+| `POST /auth/refresh` | none (cookie) | `200 AuthResponse` + rotated refresh cookie |
+| `POST /auth/logout` | none (cookie) | `204`, cookie cleared, token revoked |
+| `GET /auth/me` | Bearer | `200 Me` |
+| `GET /entitlements` | Bearer | `200 Entitlements` |
+
+```ts
+type User = { id: string; email: string; createdAt: string };
+type AuthResponse = { accessToken: string; expiresIn: number /* seconds */; user: User };
+type Entitlements = {
+  plan: string;              // "FREE", "PRO", ...
+  billingEnabled: boolean;   // false today: everything unlocked, never show upgrade prompts
+  features: Record<FeatureKey, { enabled: boolean; limit: number | null }>; // null = unlimited
+};
+type Me = User & { entitlements: Entitlements };
+type FeatureKey =
+  | 'portfolio.max_count' | 'portfolio.max_transactions' | 'portfolio.export_csv'
+  | 'analytics.basic' | 'analytics.advanced' | 'prices.history_full'
+  | 'alerts.price' | 'ai.advisor';
+```
+
+## Portfolios and transactions (Bearer)
+
+```ts
+type Portfolio = { id: string; name: string; assetType: 'GOLD'; createdAt: string; transactionCount: number };
+type Transaction = {
+  id: string; portfolioId: string; type: 'BUY' | 'SELL'; productCode: 'SJC_1L';
+  quantityChi: string;     // normalised
+  inputQuantity: string;   // as typed
+  inputUnit: 'CHI' | 'CAY' | 'GRAM';
+  pricePerChi: string;     // VND per chi
+  totalAmount: string;     // quantityChi * pricePerChi, VND
+  occurredAt: string; note: string | null; createdAt: string;
+};
+type TransactionInput = {
+  type: 'BUY' | 'SELL';
+  quantity: string | number;            // > 0
+  unit: 'CHI' | 'CAY' | 'GRAM';
+  price: string | number;               // > 0, VND per priceUnit
+  priceUnit: 'CHI' | 'CAY' | 'GRAM';
+  occurredAt: string;                   // ISO; not in the future
+  note?: string | null;                 // max 500 characters
+};
+```
+
+| Method and path | Body | Success |
+|---|---|---|
+| `GET /portfolios` | | `200 Portfolio[]` |
+| `POST /portfolios` | `{ "name", "assetType"?: "GOLD" }` | `201 Portfolio` (`LIMIT_REACHED` when over `portfolio.max_count`) |
+| `GET /portfolios/:id` | | `200 Portfolio` |
+| `GET /portfolios/:id/transactions` | | `200 Transaction[]`, newest `occurredAt` first |
+| `POST /portfolios/:id/transactions` | `TransactionInput` | `201 Transaction` |
+| `PATCH /transactions/:id` | `Partial<TransactionInput>` (`unit` and `quantity` together; `price` and `priceUnit` together) | `200 Transaction` |
+| `DELETE /transactions/:id` | | `204` |
+
+Every change replays the whole history; if the held quantity would go negative at any point the
+request fails with `422 INSUFFICIENT_QUANTITY` and nothing is saved.
+
+### `GET /portfolios/:id/summary`
+
+```ts
+type PortfolioSummary = {
+  portfolioId: string; name: string; assetType: 'GOLD'; productCode: 'SJC_1L';
+  transactionCount: number;
+  quantity: { chi: string; cay: string; gram: string };
+  averageCostPerChi: string;           // weighted average, "0" when nothing is held
+  costBasis: string;                   // quantityChi * averageCostPerChi
+  realisedPnl: string;
+  price: { buyPricePerChi: string; sellPricePerChi: string; sourceUpdatedAt: string; stale: boolean } | null;
+  // the fields below are null when price is null
+  valueAtSellPrice: string | null;     // primary value
+  valueAtBuyPrice: string | null;      // what you get by selling back
+  spreadValue: string | null;          // valueAtSellPrice - valueAtBuyPrice
+  unrealisedPnlAtSellPrice: string | null;
+  unrealisedPnlAtBuyPrice: string | null;
+  unrealisedPnlPctAtSellPrice: string | null; // percent of costBasis, null when costBasis is 0
+  unrealisedPnlPctAtBuyPrice: string | null;
+};
+```
+Money is rounded to 0 decimals (VND), average cost to 2 decimals, quantities to 4 decimals, percents to 2 decimals (half up).
+
+### `GET /portfolios/:id/timeline?range=30d`
+
+```ts
+type Timeline = {
+  portfolioId: string; range: '7d' | '30d' | '90d' | '1y' | 'all'; granularity: 'raw' | 'daily';
+  points: { t: string; quantityChi: string; sellPricePerChi: string; buyPricePerChi: string; value: string; costBasis: string }[];
+  markers: {
+    transactionId: string; t: string; type: 'BUY' | 'SELL'; quantityChi: string; pricePerChi: string;
+    avgCostPerChi: string; // weighted average at that time: after a BUY, before a SELL
+    holdingChi: string;    // quantity held right after this transaction
+  }[];
+  prices: { t: string; buyPrice: string; sellPrice: string }[]; // per luong, for the price chart
+};
+```
+`value = quantity held at t * sell price at t`.
+
+### `GET /summary`
+
+```ts
+type TotalSummary = {
+  portfolioCount: number;
+  valueAtSellPrice: string | null; valueAtBuyPrice: string | null; spreadValue: string | null;
+  costBasis: string; realisedPnl: string;
+  unrealisedPnlAtSellPrice: string | null; unrealisedPnlAtBuyPrice: string | null;
+  portfolios: PortfolioSummary[];
+};
+```
