@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useRef } from 'react';
 import type { TimelineMarker } from '@/lib/api/types';
 import { formatDateTime, formatPercent, formatQuantity, formatSignedVnd, formatVnd } from '@/lib/format';
-import { axisPointerFor, BASE_GRID, CHART_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
+import { axisPointerFor, gridFor, CHART_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
 import { EChart, type EChartsCoreOption } from './echart';
 import { diffVsAverage } from './avg-cost';
 import { holdingSeries } from './holdings';
@@ -37,7 +37,7 @@ export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncP
 
     return {
       animation: false,
-      grid: BASE_GRID,
+      grid: gridFor(group),
       legend: { top: 0 },
       tooltip: {
         trigger: 'axis',

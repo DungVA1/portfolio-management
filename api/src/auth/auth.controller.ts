@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ENV } from '../config/env.module.js';
@@ -6,7 +6,7 @@ import type { Env } from '../config/env.js';
 import { durationToMs } from '../common/duration.js';
 import { AppException, ErrorCode } from '../common/errors.js';
 import { AuthRateLimit } from '../common/throttle.js';
-import { CredentialsDto } from './auth.dto.js';
+import { ChangePasswordDto, CredentialsDto, UpdateProfileDto } from './auth.dto.js';
 import { AuthService, type AuthResult } from './auth.service.js';
 import { CurrentUser, type AuthUser } from './current-user.js';
 import { Public } from './public.decorator.js';
@@ -64,6 +64,22 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
+  }
+
+  @ApiBearerAuth()
+  @Patch('me')
+  updateMe(@CurrentUser() user: AuthUser, @Body() body: UpdateProfileDto) {
+    return this.auth.updateProfile(user.id, body.name);
+  }
+
+  /** Bearer + refresh cookie: the response carries a new refresh cookie for this device. */
+  @ApiBearerAuth()
+  @AuthRateLimit()
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(@CurrentUser() user: AuthUser, @Body() body: ChangePasswordDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.assertTrustedOrigin(req);
+    return this.respond(res, await this.auth.changePassword(user.id, body));
   }
 
   private respond(res: Response, result: AuthResult) {

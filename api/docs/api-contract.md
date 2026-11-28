@@ -26,6 +26,7 @@ Conventions:
 | `UNAUTHORIZED` | 401 | missing/invalid/expired access token |
 | `INVALID_CREDENTIALS` | 401 | login failed |
 | `INVALID_REFRESH_TOKEN` | 401 | refresh cookie missing, expired, revoked or reused |
+| `INVALID_CURRENT_PASSWORD` | 400 | change-password with a wrong `currentPassword` |
 | `FORBIDDEN` | 403 | for example a bad `Origin` on cookie endpoints |
 | `FEATURE_LOCKED` | 403 | extra fields: `feature`, `requiredPlan` |
 | `LIMIT_REACHED` | 403 | extra fields: `feature`, `limit` |
@@ -88,10 +89,12 @@ Login, register and refresh have a stricter rate limit (default 10 per minute pe
 | `POST /auth/refresh` | none (cookie) | `200 AuthResponse` + rotated refresh cookie |
 | `POST /auth/logout` | none (cookie) | `204`, cookie cleared, token revoked |
 | `GET /auth/me` | Bearer | `200 Me` |
+| `PATCH /auth/me` | Bearer. `{ "name": string \| null }` (max 60, trimmed; `null` or `""` removes it). The email cannot be changed | `200 User` |
+| `POST /auth/change-password` | Bearer + cookie. `{ "currentPassword", "newPassword" }` (new: 10 to 128, different from the current) | `200 AuthResponse` + new refresh cookie. Revokes every other refresh token of the user. Shares the auth rate limit and the per-email login limit |
 | `GET /entitlements` | Bearer | `200 Entitlements` |
 
 ```ts
-type User = { id: string; email: string; createdAt: string };
+type User = { id: string; email: string; name: string | null; createdAt: string };
 type AuthResponse = { accessToken: string; expiresIn: number /* seconds */; user: User };
 type Entitlements = {
   plan: string;              // "FREE", "PRO", ...

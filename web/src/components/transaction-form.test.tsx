@@ -48,6 +48,18 @@ describe('TransactionForm', () => {
     expect(screen.getByRole('button', { name: 'Saturday, November 28, 2026' })).toBeEnabled();
   });
 
+  it('Vietnamese: dots group thousands and a comma marks decimals; the API gets plain numbers', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderWithIntl(<TransactionForm mode="create" onSubmit={onSubmit} now={now} />, 'vi');
+    await user.type(screen.getByLabelText('Số lượng'), '1,5');
+    await user.type(screen.getByLabelText('Giá (VND)'), '136000000');
+    expect(screen.getByLabelText('Giá (VND)')).toHaveValue('136.000.000');
+    await user.click(screen.getByRole('button', { name: 'Thêm giao dịch' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: '1.5', price: '136000000' }));
+  });
+
   it('submits normalised values with the time converted to UTC', async () => {
     const { onSubmit, user } = setup();
     await user.click(screen.getByLabelText('Sell'));

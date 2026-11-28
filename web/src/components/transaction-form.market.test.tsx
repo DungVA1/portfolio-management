@@ -40,7 +40,7 @@ describe('TransactionForm market price button', () => {
   it('fills the sell price per luong for a buy and says which price was used', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Market price' }));
-    expect(screen.getByLabelText('Price (VND)')).toHaveValue('136000000');
+    expect(screen.getByLabelText('Price (VND)')).toHaveValue('136,000,000');
     expect(await screen.findByText(/Shop's current sell price \(what you pay\), updated Nov 27, 2026/)).toBeInTheDocument();
   });
 
@@ -49,7 +49,7 @@ describe('TransactionForm market price button', () => {
     await user.click(screen.getByLabelText('Sell'));
     await user.selectOptions(screen.getByLabelText('Price per'), 'CHI');
     await user.click(screen.getByRole('button', { name: 'Market price' }));
-    expect(screen.getByLabelText('Price (VND)')).toHaveValue('12950000');
+    expect(screen.getByLabelText('Price (VND)')).toHaveValue('12,950,000');
     expect(await screen.findByText(/Shop's current buy price \(what you get\)/)).toBeInTheDocument();
   });
 

@@ -136,5 +136,14 @@ describe('linked charts on the portfolio page', () => {
     renderWithIntl(<PriceChart points={pricePoints} />);
     expect(captured.group).toBeUndefined();
     expect(captured.option!.xAxis).toEqual({ type: 'time', axisPointer: { snap: false } });
+    expect(captured.option!.grid).toMatchObject({ containLabel: true }); // alone: the margin can fit its own labels
+  });
+
+  it('gives both linked charts the same plot area, so their dates line up', () => {
+    renderWithIntl(<PriceChart points={pricePoints} markers={[marker]} group="portfolio-1" timeRange={range} />);
+    const priceGrid = captured.option!.grid;
+    renderWithIntl(<HoldingsChart markers={[marker]} group="portfolio-1" timeRange={range} />);
+    expect(captured.option!.grid).toEqual(priceGrid);
+    expect(priceGrid).toMatchObject({ containLabel: false, left: expect.any(Number), right: expect.any(Number) });
   });
 });

@@ -11,11 +11,15 @@ import { formatDateTime, formatVnd, utcIsoToVnLocal, vnLocalToUtcIso } from '@/l
 import { priceInUnit, pricePerChi, roundTo, toChi, UNITS, type Unit } from '@/lib/units';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { DateTimePicker } from './date-time-picker';
+import { DecimalInput } from './decimal-input';
 import { Select } from './select';
 import { ErrorState } from './states';
 
 const MAX_DECIMALS = 4;
-/** Accept "1 000", "1,000" or "1_000" as grouping; "." is the decimal separator. */
+/**
+ * Form values are plain decimals ("." for decimals): DecimalInput already removes the thousands
+ * separators shown while typing. This also strips any left-over spaces, commas or underscores.
+ */
 export function normaliseDecimal(value: string): string {
   return value.replace(/[\s,_]/g, '');
 }
@@ -130,7 +134,6 @@ export function TransactionForm({
     control: form.control,
     name: ['quantity', 'unit', 'price', 'priceUnit', 'type'],
   });
-  const priceField = form.register('price');
   const [marketLoading, setMarketLoading] = useState(false);
   const [marketFill, setMarketFill] = useState<MarketFill>(null);
 
@@ -209,7 +212,13 @@ export function TransactionForm({
           <label htmlFor="tx-quantity" className="label">
             {t('tx.quantity')}
           </label>
-          <input id="tx-quantity" inputMode="decimal" autoComplete="off" className="input" {...form.register('quantity')} />
+          <Controller
+            control={form.control}
+            name="quantity"
+            render={({ field }) => (
+              <DecimalInput id="tx-quantity" autoComplete="off" className="input" value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} ref={field.ref} />
+            )}
+          />
           {fieldError(errors.quantity?.message)}
         </div>
         <div>
@@ -228,16 +237,24 @@ export function TransactionForm({
             {t('tx.price')}
           </label>
           <div className="flex">
-            <input
-              id="tx-price"
-              inputMode="decimal"
-              autoComplete="off"
-              className="input min-w-0 rounded-r-none"
-              {...priceField}
-              onChange={(e) => {
-                setMarketFill(null); // typed by hand: the market hint no longer applies
-                void priceField.onChange(e);
-              }}
+            <Controller
+              control={form.control}
+              name="price"
+              render={({ field }) => (
+                <DecimalInput
+                  id="tx-price"
+                  autoComplete="off"
+                  className="input min-w-0 rounded-r-none"
+                  value={field.value}
+                  onChange={(v) => {
+                    setMarketFill(null); // typed by hand: the market hint no longer applies
+                    field.onChange(v);
+                  }}
+                  onBlur={field.onBlur}
+                  name={field.name}
+                  ref={field.ref}
+                />
+              )}
             />
             <button
               type="button"

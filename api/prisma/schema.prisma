@@ -1,10 +1,10 @@
 // PLAN.md section 5. Money and quantities use Decimal, never float. Timestamps are timestamptz (UTC).
 
 generator client {
-  provider               = "prisma-client"
-  output                 = "../src/generated/prisma"
-  moduleFormat           = "esm"
-  importFileExtension    = "js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
@@ -28,7 +28,8 @@ enum AssetType {
 
 model User {
   id            String         @id @default(uuid())
-  email         String         @unique
+  email         String         @unique // cannot be changed by the user
+  name          String? // display name, optional
   passwordHash  String
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   portfolios    Portfolio[]

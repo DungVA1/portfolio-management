@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "Theo dõi vàng SJC",
+    "appName": "Portfolio Management",
     "loading": "Đang tải...",
     "retry": "Thử lại",
     "cancel": "Hủy",
@@ -19,8 +19,11 @@
     "portfolio": "Danh mục",
     "login": "Đăng nhập",
     "register": "Đăng ký",
-    "logout": "Đăng xuất",
-    "language": "Ngôn ngữ"
+    "language": "Ngôn ngữ",
+    "mainMenu": "Menu chính",
+    "account": "Tài khoản",
+    "openAccount": "Cài đặt tài khoản của {name}",
+    "switchLanguage": "Chuyển sang {language}"
   },
   "units": {
     "CHI": "chỉ",
@@ -131,7 +134,7 @@
     "unit": "Đơn vị",
     "price": "Giá (VND)",
     "priceUnit": "Giá cho mỗi",
-    "priceHint": "Chỉ nhập số, dùng dấu . cho phần thập phân.",
+    "priceHint": "Tự động thêm dấu chấm hàng nghìn; dùng dấu , cho phần thập phân.",
     "occurredAt": "Ngày giờ (giờ Việt Nam)",
     "note": "Ghi chú (không bắt buộc)",
     "total": "Thành tiền",
@@ -159,7 +162,7 @@
   },
   "validation": {
     "required": "Vui lòng nhập trường này.",
-    "decimal": "Nhập số, dùng dấu . cho phần thập phân.",
+    "decimal": "Nhập số, dùng dấu , cho phần thập phân.",
     "positive": "Phải lớn hơn 0.",
     "maxDecimals": "Tối đa {max} chữ số thập phân.",
     "invalidDate": "Nhập ngày giờ hợp lệ.",
@@ -167,7 +170,9 @@
     "noteTooLong": "Tối đa 500 ký tự.",
     "email": "Nhập địa chỉ email hợp lệ.",
     "passwordLength": "Mật khẩu phải từ 10 đến 128 ký tự.",
-    "passwordMismatch": "Mật khẩu không khớp."
+    "passwordMismatch": "Mật khẩu không khớp.",
+    "nameLength": "Tối đa 60 ký tự.",
+    "samePassword": "Hãy chọn mật khẩu khác mật khẩu hiện tại."
   },
   "errors": {
     "INSUFFICIENT_QUANTITY": "Bạn sẽ bán nhiều vàng hơn số đang có tại thời điểm đó (thiếu {shortBy} chỉ). Hãy kiểm tra lại ngày và số lượng.",
@@ -179,12 +184,33 @@
     "NOT_FOUND": "Không tìm thấy.",
     "PRICE_NOT_AVAILABLE": "Chưa có giá.",
     "UNAUTHORIZED": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-    "UNKNOWN": "Đã có lỗi xảy ra. Vui lòng thử lại."
+    "UNKNOWN": "Đã có lỗi xảy ra. Vui lòng thử lại.",
+    "INVALID_CURRENT_PASSWORD": "Mật khẩu hiện tại không đúng."
   },
   "upgrade": {
     "title": "Không có trong gói của bạn",
     "featureLocked": "Tính năng này không có trong gói hiện tại của bạn.",
     "limitReached": "Bạn đã đạt giới hạn của gói hiện tại ({limit}).",
     "close": "OK"
+  },
+  "account": {
+    "title": "Tài khoản của bạn",
+    "profileTitle": "Hồ sơ",
+    "email": "Email",
+    "emailLocked": "Email là tên đăng nhập và không thể thay đổi.",
+    "name": "Tên hiển thị",
+    "nameHint": "Hiển thị trên menu thay cho email. Để trống để hiển thị email.",
+    "saveProfile": "Lưu hồ sơ",
+    "profileSaved": "Đã lưu hồ sơ.",
+    "memberSince": "Thành viên từ {date}",
+    "passwordTitle": "Đổi mật khẩu",
+    "currentPassword": "Mật khẩu hiện tại",
+    "newPassword": "Mật khẩu mới",
+    "confirmNewPassword": "Nhập lại mật khẩu mới",
+    "submitPassword": "Đổi mật khẩu",
+    "passwordChanged": "Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.",
+    "sessionTitle": "Đăng xuất",
+    "sessionHint": "Đăng xuất khỏi thiết bị này.",
+    "logout": "Đăng xuất"
   }
 }

@@ -5,6 +5,7 @@ export const ErrorCode = {
   ValidationError: 'VALIDATION_ERROR',
   Unauthorized: 'UNAUTHORIZED',
   InvalidCredentials: 'INVALID_CREDENTIALS',
+  InvalidCurrentPassword: 'INVALID_CURRENT_PASSWORD',
   InvalidRefreshToken: 'INVALID_REFRESH_TOKEN',
   Forbidden: 'FORBIDDEN',
   FeatureLocked: 'FEATURE_LOCKED',

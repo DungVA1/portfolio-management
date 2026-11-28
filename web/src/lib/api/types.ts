@@ -28,7 +28,7 @@ export type PriceHistory = {
   points: PricePoint[];
 };
 
-export type User = { id: string; email: string; createdAt: string };
+export type User = { id: string; email: string; name: string | null; createdAt: string };
 export type AuthResponse = { accessToken: string; expiresIn: number; user: User };
 
 export type FeatureKey =

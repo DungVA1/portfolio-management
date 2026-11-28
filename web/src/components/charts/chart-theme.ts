@@ -12,6 +12,18 @@ export const CHART_COLORS = {
 export const BASE_GRID = { left: 8, right: 16, top: 36, bottom: 56, containLabel: true };
 
 /**
+ * Linked charts (same `group`) are stacked on one page and share a time axis, so their plot areas
+ * must start at the same x. `containLabel` sizes the left margin from each chart's own y labels
+ * ("13.6M" vs "1.5"), which shifts the dates; use one fixed left gutter instead. 64 px fits the
+ * widest labels we draw: compact VND ("136.5M", "136,5 Tr") and chi with up to 4 decimals.
+ */
+export const LINKED_GRID = { left: 64, right: 16, top: 36, bottom: 56, containLabel: false };
+
+export function gridFor(group?: string) {
+  return group ? LINKED_GRID : BASE_GRID;
+}
+
+/**
  * Line series always draw every data point (even a single one), not only on hover.
  * `showAllSymbol: true` stops ECharts from thinning points on long ranges.
  */

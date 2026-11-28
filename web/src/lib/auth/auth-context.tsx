@@ -13,6 +13,8 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<User>;
   register: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
+  updateProfile: (name: string | null) => Promise<User>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<User>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -39,6 +41,12 @@ export function AuthProvider({ children, client: injected }: { children: ReactNo
         await client.logout();
         queryClient.clear();
       },
+      updateProfile: async (name) => {
+        const user = await client.updateProfile(name);
+        await queryClient.invalidateQueries({ queryKey: ['me'] });
+        return user;
+      },
+      changePassword: (currentPassword, newPassword) => client.changePassword(currentPassword, newPassword),
     }),
     [client, queryClient, snapshot],
   );

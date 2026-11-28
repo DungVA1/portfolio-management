@@ -87,6 +87,39 @@ export class AuthClient {
     }
   }
 
+  /** Only the display name is editable (the email is the login identity). */
+  async updateProfile(name: string | null): Promise<User> {
+    const user = await this.request<User>('/auth/me', { method: 'PATCH', body: { name } });
+    if (this.snapshot.status === 'authenticated') this.setSnapshot({ status: 'authenticated', user });
+    return user;
+  }
+
+  /**
+   * Needs the Bearer token AND the refresh cookie: the API revokes every refresh token of the user
+   * and returns a new session for this device (so `credentials: 'include'` to accept the new cookie).
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<User> {
+    const send = () =>
+      requestJson<AuthResponse>(this.baseUrl, '/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+        token: this.accessToken,
+        credentials: 'include',
+      });
+    if (this.snapshot.status === 'loading') await this.init();
+    if (!this.accessToken) throw new ApiError(401, { code: 'UNAUTHORIZED', message: 'Not signed in' });
+    let res: AuthResponse;
+    try {
+      res = await send();
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      if (!(await this.refresh()) || !this.accessToken) throw error;
+      res = await send();
+    }
+    this.setSession(res);
+    return res.user;
+  }
+
   /** Authenticated request: adds the Bearer token and retries once after a refresh on 401. */
   async request<T>(path: string, options: Omit<RequestOptions, 'token' | 'credentials'> = {}): Promise<T> {
     if (this.snapshot.status === 'loading') await this.init();
@@ -104,7 +137,11 @@ export class AuthClient {
 
   private setSession(res: AuthResponse | null): void {
     this.accessToken = res?.accessToken ?? null;
-    this.snapshot = res ? { status: 'authenticated', user: res.user } : { status: 'anonymous', user: null };
+    this.setSnapshot(res ? { status: 'authenticated', user: res.user } : { status: 'anonymous', user: null });
+  }
+
+  private setSnapshot(snapshot: AuthSnapshot): void {
+    this.snapshot = snapshot;
     for (const listener of this.listeners) listener();
   }
 }

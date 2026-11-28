@@ -1,9 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode, unauthorized } from '../common/errors.js';
+import { validationFailed } from '../common/validation.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { toPublicUser, UsersService, type PublicUser } from '../users/users.service.js';
-import type { CredentialsDto as Credentials } from './auth.dto.js';
+import type { ChangePasswordDto, CredentialsDto as Credentials } from './auth.dto.js';
 import { LoginLimiter } from './login-limiter.service.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { TokensService } from './tokens.service.js';
@@ -60,6 +61,29 @@ export class AuthService {
 
   async logout(raw: string | undefined): Promise<void> {
     if (raw) await this.tokens.revoke(raw);
+  }
+
+  updateProfile(userId: string, name: string | null): Promise<PublicUser> {
+    return this.users.updateName(userId, name);
+  }
+
+  /**
+   * Requires the current password (a stolen access token alone cannot take over the account).
+   * Attempts share the per-email login limit. On success every refresh token of the user is revoked
+   * (other devices are signed out once their access token expires) and this device gets a new session.
+   */
+  async changePassword(userId: string, { currentPassword, newPassword }: ChangePasswordDto): Promise<AuthResult> {
+    const user = await this.users.findById(userId);
+    if (!user) throw unauthorized();
+    await this.loginLimiter.hit(user.email);
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw new AppException(HttpStatus.BAD_REQUEST, ErrorCode.InvalidCurrentPassword, 'Current password is incorrect');
+    }
+    if (newPassword === currentPassword) {
+      throw validationFailed([{ path: 'newPassword', message: 'must be different from the current password' }]);
+    }
+    await this.users.replacePasswordAndRevokeSessions(user.id, await hashPassword(newPassword));
+    return this.session(toPublicUser(user));
   }
 
   async me(userId: string) {

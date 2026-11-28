@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "SJC Gold Tracker",
+    "appName": "Portfolio Management",
     "loading": "Loading...",
     "retry": "Try again",
     "cancel": "Cancel",
@@ -19,8 +19,11 @@
     "portfolio": "Portfolio",
     "login": "Log in",
     "register": "Sign up",
-    "logout": "Log out",
-    "language": "Language"
+    "language": "Language",
+    "mainMenu": "Main menu",
+    "account": "Account",
+    "openAccount": "Account settings for {name}",
+    "switchLanguage": "Switch to {language}"
   },
   "units": {
     "CHI": "chi",
@@ -131,7 +134,7 @@
     "unit": "Unit",
     "price": "Price (VND)",
     "priceUnit": "Price per",
-    "priceHint": "Digits only, use . for decimals.",
+    "priceHint": "Thousands are separated automatically; use . for decimals.",
     "occurredAt": "Date and time (Vietnam time)",
     "note": "Note (optional)",
     "total": "Total",
@@ -167,7 +170,9 @@
     "noteTooLong": "At most 500 characters.",
     "email": "Enter a valid email address.",
     "passwordLength": "Password must be 10 to 128 characters.",
-    "passwordMismatch": "Passwords do not match."
+    "passwordMismatch": "Passwords do not match.",
+    "nameLength": "At most 60 characters.",
+    "samePassword": "Choose a password different from the current one."
   },
   "errors": {
     "INSUFFICIENT_QUANTITY": "You would be selling more gold than you hold at that time (short by {shortBy} chi). Check the dates and quantities.",
@@ -179,12 +184,33 @@
     "NOT_FOUND": "Not found.",
     "PRICE_NOT_AVAILABLE": "No price is available yet.",
     "UNAUTHORIZED": "Your session has expired. Please log in again.",
-    "UNKNOWN": "Something went wrong. Please try again."
+    "UNKNOWN": "Something went wrong. Please try again.",
+    "INVALID_CURRENT_PASSWORD": "The current password is incorrect."
   },
   "upgrade": {
     "title": "Not available on your plan",
     "featureLocked": "This feature is not included in your current plan.",
     "limitReached": "You have reached the limit of your current plan ({limit}).",
     "close": "OK"
+  },
+  "account": {
+    "title": "Your account",
+    "profileTitle": "Profile",
+    "email": "Email",
+    "emailLocked": "Your email is your login and cannot be changed.",
+    "name": "Display name",
+    "nameHint": "Shown in the menu instead of your email. Leave empty to show your email.",
+    "saveProfile": "Save profile",
+    "profileSaved": "Profile saved.",
+    "memberSince": "Member since {date}",
+    "passwordTitle": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmNewPassword": "Confirm new password",
+    "submitPassword": "Change password",
+    "passwordChanged": "Password changed. Other devices have been signed out.",
+    "sessionTitle": "Sign out",
+    "sessionHint": "Sign out of this device.",
+    "logout": "Log out"
   }
 }

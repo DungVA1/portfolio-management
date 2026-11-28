@@ -5,7 +5,7 @@ import { useMemo, useRef } from 'react';
 import type { PricePoint, TimelineMarker } from '@/lib/api/types';
 import { formatCompact, formatDate, formatDateTime, formatPercent, formatSignedVnd, formatVnd } from '@/lib/format';
 import { CHI_PER_CAY } from '@/lib/units';
-import { axisPointerFor, BASE_GRID, CHART_COLORS, EXTREME_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
+import { axisPointerFor, gridFor, CHART_COLORS, EXTREME_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
 import { avgCostAt, avgCostSeries } from './avg-cost';
 import { extremes } from './extremes';
 import { EChart, type EChartsCoreOption } from './echart';
@@ -98,7 +98,7 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
 
     return {
       animation: false,
-      grid: BASE_GRID,
+      grid: gridFor(group),
       legend: { top: 0, type: 'scroll' },
       tooltip: {
         trigger: 'axis',

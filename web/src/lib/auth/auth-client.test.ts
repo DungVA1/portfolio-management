@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api/errors';
 import { AuthClient } from './auth-client';
 
 const BASE = 'http://api.test.local';
-const user = { id: 'u1', email: 'a@example.com', createdAt: '2026-01-01T00:00:00.000Z' };
+const user = { id: 'u1', email: 'a@example.com', name: null, createdAt: '2026-01-01T00:00:00.000Z' };
 
 function json(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -89,5 +89,44 @@ describe('AuthClient', () => {
     await client.logout();
     expect(client.getSnapshot()).toEqual({ status: 'anonymous', user: null });
     await expect(client.request('/auth/me')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('updates the display name in the session snapshot', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { accessToken: 'tok', expiresIn: 900, user }))
+      .mockResolvedValueOnce(json(200, { ...user, name: 'Dung' }));
+    const client = new AuthClient(BASE);
+    await client.init();
+    await client.updateProfile('Dung');
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe(`${BASE}/api/v1/auth/me`);
+    expect(init).toMatchObject({ method: 'PATCH', credentials: 'omit', body: JSON.stringify({ name: 'Dung' }) });
+    expect(client.getSnapshot().user?.name).toBe('Dung');
+  });
+
+  it('changes the password with Bearer + cookie and switches to the new session', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { accessToken: 'old', expiresIn: 900, user }))
+      .mockResolvedValueOnce(json(200, { accessToken: 'new', expiresIn: 900, user }))
+      .mockResolvedValueOnce(json(200, []));
+    const client = new AuthClient(BASE);
+    await client.init();
+    await client.changePassword('current-password', 'brand-new-password');
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe(`${BASE}/api/v1/auth/change-password`);
+    expect(init?.credentials).toBe('include');
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer old');
+    await client.request('/portfolios');
+    expect((fetchMock.mock.calls[2]![1]?.headers as Record<string, string>).Authorization).toBe('Bearer new');
+  });
+
+  it('keeps the session when the current password is wrong', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { accessToken: 'tok', expiresIn: 900, user }))
+      .mockResolvedValueOnce(json(400, { statusCode: 400, code: 'INVALID_CURRENT_PASSWORD', message: 'no' }));
+    const client = new AuthClient(BASE);
+    await client.init();
+    await expect(client.changePassword('wrong-password', 'brand-new-password')).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+    expect(client.getSnapshot()).toEqual({ status: 'authenticated', user });
   });
 });
