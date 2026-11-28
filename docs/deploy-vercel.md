@@ -54,100 +54,93 @@ Web project (Production):
 
 GitHub repository: variable `API_URL` = `https://<api>.vercel.app`, secret `COLLECT_SECRET`.
 
-## Set up automatic deployment
+## Set up GitHub automatic deployment
 
-1. Create two Vercel projects from this GitHub repository, with production branch `main`:
+1. Push these configuration changes to GitHub, then import this repository into Vercel twice.
+   Use production branch `main` and Node.js 22.x for both projects:
 
    | Project | Root Directory | Framework Preset | Build Command | Output Directory |
    |---|---|---|---|---|
    | API | `api` | Other | `npm run vercel-build` | `public` |
    | Web | `web` | Next.js | Default (`npm run build`) | Default |
 
-   Use Node.js 22.x for both projects. The API build settings are already in `api/vercel.json`.
-   Keep the custom function entry point and the current Vitest configuration.
-   The first import may fail before environment variables are configured; finish setup below
-   and deploy through Actions. Record both stable production domains, not deployment-specific URLs.
+   The API build settings are already in `api/vercel.json`. Keep its custom function entry
+   point and the current Vitest configuration. Record both stable production domains,
+   not deployment-specific URLs. If an initial import fails because configuration is missing,
+   complete the following steps and redeploy from Vercel.
 
-2. Provision managed PostgreSQL (for example Neon) and Redis with a Redis-protocol TLS URL
-   (for example Upstash). Copy the actual connection URLs into the API project's Production
-   environment variables. `REDIS_URL` must be `rediss://...`, not an HTTPS REST endpoint.
-   If an integration uses different variable names, map them to the names in the table above.
-   Set `DATABASE_URL_UNPOOLED` to the direct database URL for production migrations.
+2. Provision managed PostgreSQL (for example Neon) and Redis (for example Upstash).
+   Set `DATABASE_URL` to the PostgreSQL application connection URL and
+   `DATABASE_URL_UNPOOLED` to its direct connection URL for production migrations.
+   Set `REDIS_URL` to the Redis-protocol TLS URL (`rediss://...`), not an HTTPS REST endpoint.
+   Map integration variables to these exact names if necessary.
 
-3. Set all the Production environment variables listed above in each Vercel project.
-   Generate three separate random secrets for access JWT, refresh JWT and collection:
+3. In **Vercel > API project > Settings > Environment Variables**, add the Production
+   variables in the API table above. Generate separate values for `JWT_ACCESS_SECRET`,
+   `JWT_REFRESH_SECRET`, and `COLLECT_SECRET` by running this command three times:
 
    ```sh
    openssl rand -base64 48
    ```
 
-   Run this command separately for each secret. Use the web project's stable origin for
-   `WEB_ORIGIN` and `NEXT_PUBLIC_API_URL`. Use the API project's stable origin for
-   `API_PROXY_TARGET` and `INTERNAL_API_URL`. Do not append `/api/v1` to these origins.
-   Keep `BILLING_ENABLED=false` and set `COLLECTOR_MODE=http`.
+   Use the web project's stable origin for `WEB_ORIGIN`. Set `COLLECTOR_MODE=http`,
+   `TRUST_PROXY=true`, and `BILLING_ENABLED=false`. Keep secrets in Vercel, never in Git.
 
-4. Create a [Vercel access token](https://vercel.com/account/tokens) scoped to the account/team
-   containing both projects. In GitHub, open **Settings > Secrets and variables > Actions**
-   and add these repository secrets:
+4. In the web project's **Environment Variables**, set these Production variables:
 
-   | Secret | Value |
+   | Name | Value |
    |---|---|
-   | `VERCEL_TOKEN` | Vercel access token |
-   | `VERCEL_ORG_ID` | Vercel team/account ID owning both projects |
-   | `VERCEL_API_PROJECT_ID` | API project ID (`prj_...`) |
-   | `VERCEL_WEB_PROJECT_ID` | Web project ID (`prj_...`) |
-   | `COLLECT_SECRET` | Same collection secret configured on the API project |
+   | `NEXT_PUBLIC_API_URL` | Web project's own stable origin, e.g. `https://<web>.vercel.app` |
+   | `API_PROXY_TARGET` | API project's stable origin, e.g. `https://<api>.vercel.app` |
+   | `INTERNAL_API_URL` | Same API origin |
 
-   Project IDs are in each project's settings. The team/account ID is in the corresponding
-   account/team settings. Alternatively, `vercel link` writes `orgId` and `projectId` to
-   `.vercel/project.json`; do not commit that file or a token.
+   Do not append `/api/v1` to these origins. The browser calls the web origin, which proxies
+   API requests so refresh cookies remain first-party. Environment changes require a new
+   deployment; `NEXT_PUBLIC_API_URL` and the proxy rewrite are baked into the web build.
 
-5. In the same GitHub settings, add the repository **variable** `API_URL` with the API's
-   stable production origin. This is used by `.github/workflows/collect-prices.yml`.
-   Ensure production deployment protection permits public requests to both projects;
-   the browser proxy and scheduled collection must be able to reach the API.
+5. In Vercel, redeploy the API first, then the web project after environment setup.
+   Check `https://<api>.vercel.app/api/v1/health`. Ensure production deployment protection
+   allows public requests to both projects, including calls to the API from the web proxy
+   and the price collection workflow.
 
-6. Push the workflow/configuration changes to `main`. Each app's workflow now runs its existing
-   checks and Docker build, then deploys production only if those jobs pass:
+6. Keep GitHub Actions for scheduled price collection. In **GitHub > Settings > Secrets and
+   variables > Actions**, add:
 
-   - `.github/workflows/api.yml`: lint, typecheck, unit tests, PostgreSQL/Redis end-to-end tests,
-     Docker build, then API deployment.
-   - `.github/workflows/web.yml`: lint, typecheck, unit tests, Next.js build, Docker build,
-     then web deployment.
+   | Type | Name | Value |
+   |---|---|---|
+   | Variable | `API_URL` | API project's stable production origin |
+   | Secret | `COLLECT_SECRET` | Same value as the API's `COLLECT_SECRET` |
 
-   Only changes affecting the app, its workflow, or the root `.vercelignore` trigger that app's
-   workflow. Pull requests run checks without deploying or receiving deployment credentials.
-   Both workflows also support **Actions > api/web > Run workflow > main**. Use this for
-   the initial rollout (API first, then web) or to apply Vercel environment-variable changes
-   without a source change. Manual runs on other branches never deploy production.
+   Run **Actions > Collect gold prices > Run workflow** once to populate the price history.
+   The existing workflow then collects prices automatically on its schedule.
+   No `VERCEL_TOKEN`, organization ID, or project ID is needed in GitHub; remove any
+   `VERCEL_*` deployment secrets added for the previous custom deployment setup if unused elsewhere.
 
-7. After the API deploys, run **Actions > Collect gold prices > Run workflow** once to populate
-   prices. Open the web home page, then verify registration, login, refresh after reloading,
-   and a transaction. Check `https://<api>.vercel.app/api/v1/health` and confirm the scheduled
-   collection workflow succeeds.
+7. Open the web home page and verify prices, registration, login, refresh after reloading,
+   and a transaction. Subsequent pushes or merges to `main` automatically deploy through
+   Vercel's GitHub integration. Redeploy through Vercel after changing environment variables.
 
 ## How deployment works
 
-The deploy jobs use pinned Vercel CLI `65.15.0` and run `vercel deploy --prod --yes` from the
-repository root, with the corresponding `VERCEL_PROJECT_ID`. Vercel applies that project's
-Root Directory (`api` or `web`), builds the uploaded source remotely with its own Production
-environment variables, and promotes the successful deployment. Application secrets stay in
-Vercel; Actions only needs Vercel credentials (and the collection secret for the scheduler).
-The CI builds use test configuration; Vercel rebuilds using the production configuration.
+Vercel builds each app from its configured Root Directory with that project's own environment
+variables. GitHub Actions retains the existing lint, typecheck, test and Docker-build jobs;
+these jobs do not deploy. Vercel deployments and Actions checks run independently by default.
+To keep failed changes off `main`, require the applicable CI checks in GitHub branch protection
+or a ruleset and merge through pull requests. Path-filtered workflows do not run on every PR,
+so scope required-check rules appropriately; an absent required check can block a merge.
 
-Both app-level `vercel.json` files set `git.deploymentEnabled=false` so Vercel's Git integration
-does not create a second deployment before CI finishes. CLI deployment remains enabled.
-The root `.vercelignore` excludes local env files and generated output for repository-root
-uploads; the app-level ignore files also remain available for app-directory uploads.
-
-Deployments of each app are serialized, and an active deployment is not cancelled by a new push.
-The API and web still release independently, so keep cross-app API changes backward compatible.
+The API and web release independently. Keep cross-app API changes backward compatible.
 Production API builds apply Prisma migrations before deployment; use additive migrations that
 also work with the currently running version. A failed later build/deployment does not undo a
 migration. Rolling back a Vercel deployment does not roll back the database.
 
-References: [Vercel CLI deploy](https://vercel.com/docs/cli/deploy),
-[Git deployment configuration](https://vercel.com/docs/project-configuration/git-configuration).
+Preview deployments need their own environment configuration and isolated test database/Redis
+if enabled. Do not point previews at production financial data. Preview API builds skip migrations;
+prepare the preview database schema separately. The production setup here does not configure
+working authenticated previews.
+
+References: [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github),
+[monorepo projects](https://vercel.com/docs/monorepos).
 
 ## Known limits
 

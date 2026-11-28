@@ -4,10 +4,9 @@ name: api
 on:
   push:
     branches: [main]
-    paths: ['api/**', '.github/workflows/api.yml', '.vercelignore']
+    paths: ['api/**', '.github/workflows/api.yml']
   pull_request:
-    paths: ['api/**', '.github/workflows/api.yml', '.vercelignore']
-  workflow_dispatch: {}
+    paths: ['api/**', '.github/workflows/api.yml']
 
 permissions:
   contents: read
@@ -63,37 +62,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t portfolios-api:${{ github.sha }} .
-
-  deploy:
-    name: Deploy API to Vercel
-    needs: image
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: vercel-api-production
-      cancel-in-progress: false
-    defaults:
-      run:
-        # Vercel applies the project's Root Directory (api) to this repository upload.
-        working-directory: .
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_API_PROJECT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Check deployment configuration
-        run: |
-          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "::error::Set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_API_PROJECT_ID in GitHub Actions secrets. See docs/deploy-vercel.md."
-            exit 1
-          fi
-      - name: Install Vercel CLI
-        run: npm install --global vercel@65.15.0
-      - name: Build and deploy production on Vercel
-        # Waits for the remote build, including production Prisma migrations, to finish.
-        run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"
