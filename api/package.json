@@ -11,6 +11,7 @@
   "scripts": {
     "prisma:generate": "prisma generate",
     "build": "prisma generate && nest build",
+    "vercel-build": "prisma generate && nest build && mkdir -p public && sh scripts/migrate-on-vercel-production.sh",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",

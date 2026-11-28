@@ -27,3 +27,5 @@ with `npm run start:dev` (api) and `npm run dev` (web).
 
 api and web are deployed separately, each from its own image with its own environment (PLAN.md 4.5).
 The CI workflows build and test each image; deployment steps are not set up yet.
+
+Free hosting on Vercel (Hobby, personal use): see [docs/deploy-vercel.md](docs/deploy-vercel.md).

@@ -1,0 +1,39 @@
+# Price collection for the Vercel deployment (api with COLLECTOR_MODE=http): serverless functions
+# cannot run the BullMQ scheduler, so GitHub calls the protected collect endpoint on a schedule.
+# Same cadence as PRICE_CRON "*/30 8-18 * * *" + the 23:55 end-of-day run, in Vietnam time (UTC+7).
+#
+# Repository settings -> Secrets and variables -> Actions:
+#   variable API_URL        e.g. https://<api-project>.vercel.app (the API project, not the web)
+#   secret   COLLECT_SECRET same value as the API's COLLECT_SECRET environment variable
+name: Collect gold prices
+
+on:
+  schedule:
+    - cron: '*/30 1-11 * * *' # every 30 min, 08:00-18:30 Vietnam time
+    - cron: '55 16 * * *' # 23:55 Vietnam time, end-of-day snapshot
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: collect-prices
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger one collection run
+        env:
+          API_URL: ${{ vars.API_URL }}
+          COLLECT_SECRET: ${{ secrets.COLLECT_SECRET }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$COLLECT_SECRET" ]; then
+            echo "::error::Set the API_URL variable and the COLLECT_SECRET secret (see the comment at the top of this file)"
+            exit 1
+          fi
+          # idempotent endpoint (duplicates are skipped), so retrying is safe
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 20 --max-time 90 \
+            -X POST -H "Authorization: Bearer $COLLECT_SECRET" "${API_URL%/}/api/v1/internal/collect"
+          echo

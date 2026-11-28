@@ -5,6 +5,7 @@ import type { Redis } from 'ioredis';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
+import { CollectorHttpModule } from './collector/collector-http.module.js';
 import { CollectorModule } from './collector/collector.module.js';
 import { isAuthRateLimited, THROTTLE_AUTH, THROTTLE_PUBLIC } from './common/throttle.js';
 import { ENV, EnvModule } from './config/env.module.js';
@@ -20,7 +21,7 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
 
 export type AppOptions = {
-  /** Run the BullMQ price collector in this process (off in e2e tests). */
+  /** false: no price collector at all (e2e tests). Otherwise env.COLLECTOR_MODE decides (worker or http). */
   collector?: boolean;
 };
 
@@ -50,7 +51,7 @@ export class AppModule {
         PortfoliosModule,
         TransactionsModule,
         AnalyticsModule,
-        ...(options.collector === false ? [] : [CollectorModule]),
+        ...(options.collector === false ? [] : [env.COLLECTOR_MODE === 'http' ? CollectorHttpModule : CollectorModule]),
       ],
       // order matters: rate limit, then authentication, then feature access
       providers: [

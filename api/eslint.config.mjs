@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'src/generated/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'coverage/**', 'src/generated/**', 'node_modules/**', 'api/**', 'public/**', '.vercel/**'] }, // api/ is the Vercel entry that re-exports dist
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

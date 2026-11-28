@@ -69,14 +69,22 @@ export const envSchema = z
 
     PRICE_SOURCE: z.enum(PRICE_SOURCES).default('btmc'),
     PRICE_CRON: z.string().refine(isValidCron, 'must be a valid 5-field cron expression').default('*/30 8-18 * * *'),
+    // worker: BullMQ schedules PRICE_CRON in this process (long-running server, Docker).
+    // http: no scheduler; an external scheduler calls POST /internal/collect with COLLECT_SECRET (serverless, Vercel).
+    COLLECTOR_MODE: z.enum(['worker', 'http']).default('worker'),
+    COLLECT_SECRET: secret.optional(),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
       ctx.addIssue({ code: 'custom', path: ['JWT_REFRESH_SECRET'], message: 'must differ from JWT_ACCESS_SECRET' });
     }
+    if (env.COLLECTOR_MODE === 'http' && !env.COLLECT_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['COLLECT_SECRET'], message: 'is required when COLLECTOR_MODE=http' });
+    }
     if (env.NODE_ENV === 'production') {
-      for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
-        if (PLACEHOLDERS.test(env[k])) {
+      for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'COLLECT_SECRET'] as const) {
+        const value = env[k];
+        if (value && PLACEHOLDERS.test(value)) {
           ctx.addIssue({ code: 'custom', path: [k], message: 'looks like a placeholder, generate a random value' });
         }
       }

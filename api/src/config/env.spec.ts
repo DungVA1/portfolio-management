@@ -159,7 +159,24 @@ describe('api .env.example', () => {
     const required = new Set(Object.keys(valid()));
     for (const key of schemaKeys) {
       if (required.has(key)) continue;
-      expect(example[key], key).toBe(String(defaults[key]));
+      expect(example[key], key).toBe(defaults[key] === undefined ? '' : String(defaults[key])); // optional, no default: left empty
     }
+  });
+});
+
+describe('collector mode', () => {
+  const COLLECT = 'c'.repeat(40) + 'Hs8Qd1Yf';
+  it('defaults to the in-process BullMQ worker', () => {
+    const r = parseEnv(valid());
+    expect(r.success && r.env.COLLECTOR_MODE).toBe('worker');
+  });
+  it('http mode requires a COLLECT_SECRET of at least 32 characters', () => {
+    expect(errorsOf({ ...valid(), COLLECTOR_MODE: 'http' })).toContain('COLLECT_SECRET: is required when COLLECTOR_MODE=http');
+    expect(errorsOf({ ...valid(), COLLECTOR_MODE: 'http', COLLECT_SECRET: 'short' })).toEqual(['COLLECT_SECRET: must be at least 32 characters']);
+    expect(parseEnv({ ...valid(), COLLECTOR_MODE: 'http', COLLECT_SECRET: COLLECT }).success).toBe(true);
+  });
+  it('rejects a placeholder COLLECT_SECRET in production', () => {
+    const prod = { ...valid(), NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.org', COLLECTOR_MODE: 'http' };
+    expect(errorsOf({ ...prod, COLLECT_SECRET: 'replace-me-'.repeat(4) })).toContain('COLLECT_SECRET: looks like a placeholder, generate a random value');
   });
 });

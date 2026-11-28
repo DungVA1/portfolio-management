@@ -32,6 +32,8 @@ export const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: port.default(3000),
   INTERNAL_API_URL: httpUrl,
+  /** Build-time (next.config rewrites): proxy /api/v1/* to this API origin, e.g. on Vercel. */
+  API_PROXY_TARGET: httpUrl.optional(),
 });
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>;
@@ -92,8 +94,15 @@ export function getServerEnv(): ServerEnv {
     NODE_ENV: process.env.NODE_ENV,
     PORT: process.env.PORT,
     INTERNAL_API_URL: process.env.INTERNAL_API_URL,
+    API_PROXY_TARGET: process.env.API_PROXY_TARGET,
   });
   return serverEnvCache;
+}
+
+/** For next.config.ts rewrites (build time): the validated API origin to proxy to, if any. */
+export function getApiProxyTarget(): string | undefined {
+  return parseWith(serverEnvSchema.pick({ API_PROXY_TARGET: true }), 'server', { API_PROXY_TARGET: process.env.API_PROXY_TARGET })
+    .API_PROXY_TARGET;
 }
 
 /** Called from instrumentation.ts: stop the Node.js server at start when the server env is invalid. */

@@ -2,12 +2,10 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ENV } from '../config/env.module.js';
 import type { Env } from '../config/env.js';
-import { PricesModule } from '../prices/prices.module.js';
-import { createPriceSourceAdapter } from './adapters/index.js';
-import { PRICE_SOURCE_ADAPTER } from './adapters/price-source.adapter.js';
+import { CollectorCoreModule } from './collector-core.module.js';
 import { CollectorProcessor, PRICE_QUEUE } from './collector.processor.js';
-import { CollectorService } from './collector.service.js';
 
+/** COLLECTOR_MODE=worker: BullMQ schedules PRICE_CRON (and the end-of-day run) in this process. */
 @Module({
   imports: [
     BullModule.forRootAsync({
@@ -18,13 +16,9 @@ import { CollectorService } from './collector.service.js';
       }),
     }),
     BullModule.registerQueue({ name: PRICE_QUEUE }),
-    PricesModule,
+    CollectorCoreModule,
   ],
-  providers: [
-    { provide: PRICE_SOURCE_ADAPTER, inject: [ENV], useFactory: (env: Env) => createPriceSourceAdapter(env.PRICE_SOURCE) },
-    CollectorService,
-    CollectorProcessor,
-  ],
-  exports: [CollectorService],
+  providers: [CollectorProcessor],
+  exports: [CollectorCoreModule],
 })
 export class CollectorModule {}
