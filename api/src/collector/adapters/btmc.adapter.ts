@@ -107,21 +107,33 @@ export class BtmcAdapter implements PriceSourceAdapter {
 
   private async fetchDay(day: string): Promise<PricePoint> {
     const url = `${BTMC_HISTORY_URL}?${new URLSearchParams({ date: toBtmcDate(day) }).toString()}`;
-    const res = await this.fetchImpl(url, {
-      headers: { 'User-Agent': COLLECTOR_USER_AGENT, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await this.request(url, 'application/json');
     if (!res.ok) throw new PriceSourceError(`BTMC: HTTP ${res.status}`);
     return parseBtmcDay(await res.json(), day);
   }
 
   async fetchLatest(): Promise<PricePoint[]> {
-    const res = await this.fetchImpl(BTMC_URL, {
-      headers: { 'User-Agent': COLLECTOR_USER_AGENT, Accept: 'text/html' },
-      signal: AbortSignal.timeout(15_000),
-      redirect: 'follow',
-    });
+    const res = await this.request(BTMC_URL, 'text/html');
     if (!res.ok) throw new PriceSourceError(`BTMC: HTTP ${res.status}`);
     return parseBtmcHomepage(await res.text());
+  }
+
+  private async request(url: string, accept: string): Promise<Response> {
+    try {
+      return await this.fetchImpl(url, {
+        headers: { 'User-Agent': COLLECTOR_USER_AGENT, Accept: accept },
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'follow',
+      });
+    } catch (error) {
+      // Node fetch reports only "fetch failed"; the useful network code is in its cause.
+      // Log only the code/name, never arbitrary upstream messages or connection details.
+      const cause = error instanceof Error ? error.cause : undefined;
+      const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+      const reason = typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(code)
+        ? code
+        : error instanceof Error && error.name === 'TimeoutError' ? 'TimeoutError' : 'network error';
+      throw new PriceSourceError(`BTMC: request failed (${reason})`, { cause: error });
+    }
   }
 }

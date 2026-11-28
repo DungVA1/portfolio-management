@@ -27,4 +27,24 @@ describe('BTMC adapter', () => {
     const init = fetchMock.mock.calls[0]![1] as RequestInit;
     expect((init.headers as Record<string, string>)['User-Agent']).toMatch(/price-collector/);
   });
+
+  it.each(['UND_ERR_CONNECT_TIMEOUT', 'ENOTFOUND', 'ECONNRESET', 'CERT_HAS_EXPIRED'])(
+    'reports the underlying %s network code',
+    async (code) => {
+      const cause = Object.assign(new Error('upstream details'), { code });
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause }));
+      await expect(new BtmcAdapter(fetchMock).fetchLatest()).rejects.toThrow(`BTMC: request failed (${code})`);
+    },
+  );
+
+  it('identifies the request timeout', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new DOMException('request expired', 'TimeoutError'));
+    await expect(new BtmcAdapter(fetchMock).fetchLatest()).rejects.toThrow('BTMC: request failed (TimeoutError)');
+  });
+
+  it('does not copy arbitrary upstream messages or invalid codes into the error message', async () => {
+    const cause = Object.assign(new Error('sensitive upstream details'), { code: 'invalid code with sensitive details' });
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause }));
+    await expect(new BtmcAdapter(fetchMock).fetchLatest()).rejects.toThrow('BTMC: request failed (network error)');
+  });
 });

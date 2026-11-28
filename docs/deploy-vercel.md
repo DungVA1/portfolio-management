@@ -40,6 +40,7 @@ API project (Production):
 | Name | Value |
 |---|---|
 | `NODE_ENV` | `production` |
+| `NODE_OPTIONS` | `--experimental-require-module` (Node runtime option required for CommonJS dependencies loading NestJS 12 ESM packages) |
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` (default; use this app setting instead of Vercel's reserved `TZ`) |
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | set by the Neon integration |
 | `REDIS_URL` | Upstash Redis `rediss://` URL (set by the integration) |
@@ -149,6 +150,13 @@ References: [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-g
 
 ## Known limits
 
+- **NestJS 12 module loading:** if runtime logs show `ERR_REQUIRE_ESM` in
+  `@nestjs/throttler` while requiring `@nestjs/common`, set the API project's Vercel
+  `NODE_OPTIONS=--experimental-require-module` and redeploy. NestJS 12 is ESM-only;
+  some companion packages use CommonJS and need Node's `require(esm)` support, which
+  Lambda runtimes disable by default. This is a Node startup option, not an application
+  setting: configure it on the platform, not through the app's dotenv loader, which runs
+  after Node has started. See the [NestJS migration guide](https://docs.nestjs.com/migration-guide#nodejs-requirements).
 - Cold starts: the first request after the API has been idle takes a few seconds.
 - Server-side rendering of the home page calls the API from Vercel's IPs, which share the
   per-IP public rate limit (`THROTTLE_PUBLIC_LIMIT`, 60/min by default).
