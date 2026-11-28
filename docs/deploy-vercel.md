@@ -23,6 +23,10 @@ GitHub Actions (.github/workflows/collect-prices.yml) ──POST /api/v1/interna
 - **API as a function.** `api/api/index.js` re-exports `dist/serverless.js`, compiled by
   `nest build` (tsc keeps the decorator metadata that Nest DI and ValidationPipe need).
   `api/vercel.json` rewrites every path to that function.
+- **Static output.** Vercel's Other preset requires a nonempty `public/` output directory.
+  Keep `api/public/robots.txt` committed and included in uploads. Creating an empty directory
+  with `mkdir -p public` alone fails with `STATIC_BUILD_EMPTY_OUT_DIR`. NestJS still compiles
+  to `dist/`, which is loaded by the function; do not use `dist/` as the static output directory.
 - **No BullMQ on serverless.** `COLLECTOR_MODE=http` turns the scheduler off; GitHub Actions calls
   the collect endpoint with `COLLECT_SECRET` (same cadence as `PRICE_CRON`, plus 23:55).
 - **Migrations** run at the end of production builds only (`scripts/migrate-on-vercel-production.sh`),
