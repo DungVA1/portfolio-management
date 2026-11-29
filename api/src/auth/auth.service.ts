@@ -9,7 +9,8 @@ import { LoginLimiter } from './login-limiter.service.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { TokensService } from './tokens.service.js';
 
-export type AuthResult = { accessToken: string; expiresIn: number; user: PublicUser; refreshToken: string };
+export type SessionUser = PublicUser & { plan: { code: string; name: string } };
+export type AuthResult = { accessToken: string; expiresIn: number; user: SessionUser; refreshToken: string };
 
 const invalidCredentials = () => new AppException(HttpStatus.UNAUTHORIZED, ErrorCode.InvalidCredentials, 'Invalid email or password');
 const invalidRefresh = () => new AppException(HttpStatus.UNAUTHORIZED, ErrorCode.InvalidRefreshToken, 'Session expired, please log in again');
@@ -54,7 +55,7 @@ export class AuthService {
     return {
       accessToken: await this.tokens.signAccess(user.id),
       expiresIn: Math.floor(this.tokens.accessTtlMs / 1000),
-      user,
+      user: await this.withPlan(user),
       refreshToken: rotated.refreshToken,
     };
   }
@@ -63,8 +64,8 @@ export class AuthService {
     if (raw) await this.tokens.revoke(raw);
   }
 
-  updateProfile(userId: string, name: string | null): Promise<PublicUser> {
-    return this.users.updateName(userId, name);
+  async updateProfile(userId: string, name: string | null): Promise<SessionUser> {
+    return this.withPlan(await this.users.updateName(userId, name));
   }
 
   /**
@@ -89,14 +90,21 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.users.findPublic(userId);
     if (!user) throw unauthorized();
-    return { ...user, entitlements: await this.entitlements.forUser(userId) };
+    const entitlements = await this.entitlements.forUser(userId);
+    return { ...user, plan: { code: entitlements.plan, name: entitlements.planName }, entitlements };
+  }
+
+  private async withPlan(user: PublicUser): Promise<SessionUser> {
+    const entitlements = await this.entitlements.forUser(user.id);
+    return { ...user, plan: { code: entitlements.plan, name: entitlements.planName } };
   }
 
   private async session(user: PublicUser): Promise<AuthResult> {
+    const sessionUser = await this.withPlan(user);
     return {
       accessToken: await this.tokens.signAccess(user.id),
       expiresIn: Math.floor(this.tokens.accessTtlMs / 1000),
-      user,
+      user: sessionUser,
       refreshToken: await this.tokens.issueRefresh(user.id),
     };
   }

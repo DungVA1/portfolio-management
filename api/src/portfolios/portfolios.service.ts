@@ -30,8 +30,14 @@ export class PortfoliosService {
   }
 
   async create(userId: string, input: { name: string; assetType: 'GOLD' }): Promise<PortfolioDto> {
-    const count = await this.prisma.portfolio.count({ where: { userId } });
-    await this.entitlements.assertWithinLimit(userId, Feature.PortfolioMaxCount, count);
-    return toDto(await this.prisma.portfolio.create({ data: { userId, name: input.name, assetType: input.assetType }, select }));
+    const grant = await this.entitlements.grant(userId, Feature.PortfolioMaxCount);
+    return this.prisma.$transaction(async (db) => {
+      // Serialize creations for one user so simultaneous requests cannot exceed the cap.
+      const users = await db.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      if (!users.length) throw notFound('User');
+      const count = await db.portfolio.count({ where: { userId } });
+      await this.entitlements.assertWithinLimit(userId, Feature.PortfolioMaxCount, count, grant);
+      return toDto(await db.portfolio.create({ data: { userId, name: input.name, assetType: input.assetType }, select }));
+    });
   }
 }

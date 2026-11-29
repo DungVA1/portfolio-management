@@ -11,12 +11,16 @@ import { FeatureGuard, RequireFeature } from './require-feature.js';
 
 class FakeSource implements EntitlementSource {
   plan: string | null = null;
+  limits = { maxPortfolios: 3, maxTransactionsPerPortfolio: 15 };
   list: EntitlementOverride[] = [];
   activePlanCode() {
     return Promise.resolve(this.plan);
   }
   overrides() {
     return Promise.resolve(this.list);
+  }
+  planLimits(planCode: string) {
+    return Promise.resolve(planCode === 'PRO' ? { maxPortfolios: null, maxTransactionsPerPortfolio: null } : this.limits);
   }
 }
 
@@ -48,13 +52,14 @@ const ctxFor = (userId: string | undefined) =>
   }) as unknown as ExecutionContext;
 
 describe('EntitlementsService', () => {
-  it('BILLING_ENABLED=false unlocks every feature without limits', async () => {
+  it('BILLING_ENABLED=false enables every feature while retaining free account limits', async () => {
     const { service, source } = make(false);
     source.plan = 'FREE';
     const e = await service.forUser('u1');
     expect(e.billingEnabled).toBe(false);
-    for (const k of FEATURE_KEYS) expect(e.features[k]).toEqual({ enabled: true, limit: null });
-    await expect(service.assertWithinLimit('u1', Feature.PortfolioMaxCount, 1000)).resolves.toBeUndefined();
+    for (const k of FEATURE_KEYS) expect(e.features[k].enabled).toBe(true);
+    expect(e.features[Feature.PortfolioMaxCount].limit).toBe(3);
+    expect(e.features[Feature.PortfolioMaxTransactions].limit).toBe(15);
   });
 
   it('BILLING_ENABLED=true gives FREE users the FREE plan', async () => {
@@ -73,11 +78,11 @@ describe('EntitlementsService', () => {
 
   it('enforces numeric limits with LIMIT_REACHED', async () => {
     const { service } = make(true);
-    await expect(service.assertWithinLimit('u1', Feature.PortfolioMaxCount, 0)).resolves.toBeUndefined();
-    expect(await bodyOf(service.assertWithinLimit('u1', Feature.PortfolioMaxCount, 1))).toMatchObject({
+    await expect(service.assertWithinLimit('u1', Feature.PortfolioMaxCount, 2)).resolves.toBeUndefined();
+    expect(await bodyOf(service.assertWithinLimit('u1', Feature.PortfolioMaxCount, 3))).toMatchObject({
       code: 'LIMIT_REACHED',
       feature: 'portfolio.max_count',
-      limit: 1,
+      limit: 3,
     });
   });
 
@@ -92,11 +97,13 @@ describe('EntitlementsService', () => {
   it('caches and invalidates when access changes', async () => {
     const { service, source } = make(true);
     expect((await service.forUser('u1')).plan).toBe('FREE');
-    source.plan = 'PRO';
-    expect((await service.forUser('u1')).plan).toBe('FREE'); // cached
+    source.list = [{ featureKey: Feature.AlertsPrice, enabled: true, limit: null, expiresAt: null }];
+    expect((await service.forUser('u1')).features[Feature.AlertsPrice].enabled).toBe(false); // cached
     await service.invalidate('u1');
-    expect((await service.forUser('u1')).plan).toBe('PRO');
+    expect((await service.forUser('u1')).features[Feature.AlertsPrice].enabled).toBe(true);
   });
+
+
 });
 
 describe('FeatureGuard', () => {

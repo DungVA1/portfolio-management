@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/format';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { PasswordInput } from './password-input';
 import { ErrorState } from './states';
+import { AccountPlan } from './account-plan';
 
 // Messages are translation keys under `validation.*`
 const profileSchema = z.object({ name: z.string().trim().max(60, 'nameLength') });
@@ -50,6 +51,7 @@ export function AccountSettings({ user }: { user: User }) {
         <p className="mt-1 text-sm text-stone-500">{t('memberSince', { date: formatDate(user.createdAt, locale) })}</p>
       </div>
       <ProfileForm user={user} />
+      <AccountPlan plan={user.plan} />
       <ChangePasswordForm />
       <LogoutSection />
     </div>

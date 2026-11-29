@@ -3,9 +3,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 export const DEFAULT_PORTFOLIO_NAME = 'Gold';
 
-export type PublicUser = { id: string; email: string; name: string | null; createdAt: string };
+export type PublicUser = { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; createdAt: string };
 
-const publicSelect = { id: true, email: true, name: true, createdAt: true } as const;
+const publicSelect = { id: true, email: true, name: true, type: true, createdAt: true } as const;
 
 @Injectable()
 export class UsersService {
@@ -45,6 +45,6 @@ export class UsersService {
   }
 }
 
-export function toPublicUser(u: { id: string; email: string; name: string | null; createdAt: Date }): PublicUser {
-  return { id: u.id, email: u.email, name: u.name, createdAt: u.createdAt.toISOString() };
+export function toPublicUser(u: { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; createdAt: Date }): PublicUser {
+  return { id: u.id, email: u.email, name: u.name, type: u.type, createdAt: u.createdAt.toISOString() };
 }

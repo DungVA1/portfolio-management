@@ -66,10 +66,12 @@ export class TransactionsService {
   }
 
   async create(userId: string, portfolioId: string, input: CreateTransactionDto): Promise<TransactionDto> {
+    // Resolve account policy before acquiring a row lock to avoid nested pool acquisitions.
+    const grant = await this.entitlements.grant(userId, Feature.PortfolioMaxTransactions);
     return this.prisma.$transaction(async (db) => {
       await lockOwnedPortfolio(db, userId, portfolioId);
       const existing = await db.transaction.findMany({ where: { portfolioId } });
-      await this.entitlements.assertWithinLimit(userId, Feature.PortfolioMaxTransactions, existing.length);
+      await this.entitlements.assertWithinLimit(userId, Feature.PortfolioMaxTransactions, existing.length, grant);
       const quantityChi = normaliseQty(input.quantity, input.unit);
       const price = normalisePrice(input.price, input.priceUnit);
       assertHistoryValid([

@@ -19,6 +19,11 @@ export function resolveFeature(entitlements: Entitlements | undefined, feature: 
   return entitlements.features[feature]?.enabled ?? false;
 }
 
+export function resolveLimit(entitlements: Entitlements | undefined, feature: FeatureKey): number | null | undefined {
+  if (!entitlements) return undefined;
+  return entitlements.features[feature]?.limit ?? null;
+}
+
 /** Entitlements come from GET /auth/me. The server re-checks every request; this only drives the UI. */
 export function useEntitlements(): UseEntitlements {
   const me = useMe();
@@ -27,11 +32,7 @@ export function useEntitlements(): UseEntitlements {
     entitlements,
     isLoading: me.isLoading,
     has: (feature) => resolveFeature(entitlements, feature) ?? false,
-    limit: (feature) => {
-      if (!entitlements) return undefined;
-      if (!entitlements.billingEnabled) return null;
-      return entitlements.features[feature]?.limit ?? null;
-    },
+    limit: (feature) => resolveLimit(entitlements, feature),
   };
 }
 

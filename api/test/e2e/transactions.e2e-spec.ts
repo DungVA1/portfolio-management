@@ -103,11 +103,13 @@ describe('transactions and portfolio analytics', () => {
 });
 
 describe('entitlement limits with BILLING_ENABLED=true', () => {
-  it('blocks a second portfolio for FREE users and allows it when billing is off', async () => {
+  it('allows three portfolios including the default Gold portfolio', async () => {
     const paid = await createTestApp({ BILLING_ENABLED: 'true' });
     const u1 = await registerUser(paid);
-    const res = await paid.http().post('/api/v1/portfolios').set('Authorization', u1.auth).send({ name: 'Coins' }).expect(403);
-    expect(res.body).toMatchObject({ code: 'LIMIT_REACHED', feature: 'portfolio.max_count', limit: 1 });
+    await paid.http().post('/api/v1/portfolios').set('Authorization', u1.auth).send({ name: 'Gold savings' }).expect(201);
+    await paid.http().post('/api/v1/portfolios').set('Authorization', u1.auth).send({ name: 'Gold gifts' }).expect(201);
+    const res = await paid.http().post('/api/v1/portfolios').set('Authorization', u1.auth).send({ name: 'Fourth portfolio' }).expect(403);
+    expect(res.body).toMatchObject({ code: 'LIMIT_REACHED', feature: 'portfolio.max_count', limit: 3 });
     const me = await paid.http().get('/api/v1/auth/me').set('Authorization', u1.auth).expect(200);
     expect(me.body.entitlements.billingEnabled).toBe(true);
     await paid.close();

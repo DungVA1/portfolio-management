@@ -99,6 +99,8 @@
     "checking": "Đang kiểm tra phiên đăng nhập..."
   },
   "portfolio": {
+    "planUsage": "Đã sử dụng {count}/{limit} danh mục",
+    "transactionLimitReached": "Danh mục đã đạt giới hạn {limit} giao dịch. Bạn vẫn có thể chỉnh sửa hoặc xóa giao dịch hiện có.",
     "overviewTitle": "Danh mục của tôi",
     "totalTitle": "Tất cả danh mục",
     "valueAtSell": "Giá trị theo giá bán ra",
@@ -192,6 +194,21 @@
     "featureLocked": "Tính năng này không có trong gói hiện tại của bạn.",
     "limitReached": "Bạn đã đạt giới hạn của gói hiện tại ({limit}).",
     "close": "OK"
+  },
+  "plans": {
+    "yourPlan": "Gói của bạn",
+    "upgradePlan": "Nâng cấp gói",
+    "compareTitle": "So sánh các gói",
+    "compareDescription": "So sánh giới hạn danh mục và giao dịch của từng gói.",
+    "unavailable": "Tính năng nâng cấp gói hiện chưa khả dụng. Bạn có thể so sánh các gói bên dưới.",
+    "current": "Gói hiện tại",
+    "choosePlan": "Chọn {name}",
+    "portfolios": "Danh mục trên mỗi tài khoản",
+    "transactionsPerPortfolio": "Giao dịch trên mỗi danh mục",
+    "portfolioCount": "{count} danh mục",
+    "transactionCount": "{count} giao dịch",
+    "unlimited": "Không giới hạn",
+    "noPlans": "Hiện chưa có gói nào khả dụng."
   },
   "account": {
     "title": "Tài khoản của bạn",

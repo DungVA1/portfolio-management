@@ -136,6 +136,22 @@ Original source and timestamps are retained; IDs are generated. Price caches are
 but the live collection freshness marker is not updated. No user/portfolio/transaction data is
 accepted. See [the transfer guide](transfer-gold-prices.md).
 
+## Plan comparison
+
+`GET /plans` requires a user access token and the `account.plans` feature (enabled on both initial
+plans). Returns active database plans ordered by code, with `Cache-Control: private, no-store`:
+
+```json
+[
+  { "code": "FREE", "name": "Free", "maxPortfolios": 3, "maxTransactionsPerPortfolio": 15 },
+  { "code": "PRO", "name": "Pro", "maxPortfolios": null, "maxTransactionsPerPortfolio": null }
+]
+```
+
+`null` means unlimited. Authentication/profile responses include `user.plan.code` and
+`user.plan.name` from the effective database plan. The profile page displays these names and
+offers a read-only comparison; selecting/upgrading/downgrading a plan is not implemented.
+
 ## Auth
 
 Login, register and refresh have a stricter rate limit (default 10 per minute per IP; login also per email).
@@ -152,11 +168,12 @@ Login, register and refresh have a stricter rate limit (default 10 per minute pe
 | `GET /entitlements` | Bearer | `200 Entitlements` |
 
 ```ts
-type User = { id: string; email: string; name: string | null; createdAt: string };
+type User = { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; plan: { code: string; name: string }; createdAt: string };
 type AuthResponse = { accessToken: string; expiresIn: number /* seconds */; user: User };
 type Entitlements = {
   plan: string;              // "FREE", "PRO", ...
-  billingEnabled: boolean;   // false today: everything unlocked, never show upgrade prompts
+  planName: string;          // display name from the effective database Plan
+  billingEnabled: boolean;   // false enables boolean features; database plan limits still apply
   features: Record<FeatureKey, { enabled: boolean; limit: number | null }>; // null = unlimited
 };
 type Me = User & { entitlements: Entitlements };

@@ -17,6 +17,7 @@ import { isApiError } from '@/lib/api/errors';
 import { usePortfolioSummary, useTimeline, useTransactionMutations, useTransactions } from '@/lib/api/hooks';
 import type { PriceRange, Transaction } from '@/lib/api/types';
 import { useErrorMessage } from '@/lib/use-error-message';
+import { useEntitlements } from '@/lib/entitlements';
 
 function Detail({ id }: { id: string }) {
   const t = useTranslations();
@@ -35,6 +36,9 @@ function Detail({ id }: { id: string }) {
   );
   const transactions = useTransactions(id);
   const { create, update, remove } = useTransactionMutations(id);
+  const { limit } = useEntitlements();
+  const transactionLimit = limit('portfolio.max_transactions');
+  const atTransactionLimit = transactionLimit !== undefined && transactionLimit !== null && (summary.data?.transactionCount ?? 0) >= transactionLimit;
 
   if (summary.isPending) return <LoadingState />;
   if (summary.isError) {
@@ -99,6 +103,7 @@ function Detail({ id }: { id: string }) {
             <button
               type="button"
               className="btn-primary"
+              disabled={atTransactionLimit}
               onClick={() => {
                 setEditing(null);
                 setFormOpen(true);
@@ -108,6 +113,8 @@ function Detail({ id }: { id: string }) {
             </button>
           )}
         </div>
+
+        {atTransactionLimit && <p className="text-sm text-amber-800">{t('portfolio.transactionLimitReached', { limit: transactionLimit! })}</p>}
 
         {formOpen && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-4">

@@ -28,10 +28,13 @@ export type PriceHistory = {
   points: PricePoint[];
 };
 
-export type User = { id: string; email: string; name: string | null; createdAt: string };
+export type PlanSummary = { code: string; name: string };
+export type AvailablePlan = PlanSummary & { maxPortfolios: number | null; maxTransactionsPerPortfolio: number | null };
+export type User = { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; plan?: PlanSummary; createdAt: string };
 export type AuthResponse = { accessToken: string; expiresIn: number; user: User };
 
 export type FeatureKey =
+  | 'account.plans'
   | 'portfolio.max_count'
   | 'portfolio.max_transactions'
   | 'portfolio.export_csv'
@@ -43,6 +46,7 @@ export type FeatureKey =
 
 export type Entitlements = {
   plan: string;
+  planName?: string;
   billingEnabled: boolean;
   features: Partial<Record<FeatureKey, { enabled: boolean; limit: number | null }>>;
 };

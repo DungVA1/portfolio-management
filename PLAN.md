@@ -10,8 +10,8 @@
 - A **public home page (no login)** draws a chart of the gold price over time.
 - Logged-in users can create buy/sell gold transactions (price, quantity in chi/cay, time).
 - Portfolio summary: average cost, quantity by unit, chart over time of buys/sells, current value, profit/loss, total value across all portfolios.
-- Only the default **Gold** portfolio exists now, but the data model must allow other portfolios (Coin, ...) without structural changes.
-- **Out of scope for now:** OAuth, multiple real portfolios, mobile app, AI features (leave room, section 13), payments and paid plans (section 16: the app is **completely free** today; only the feature-gating skeleton is built).
+- Only the **Gold** asset type exists now. Users may create portfolios within database-configured plan limits; additional asset types (Coin, ...) remain future work.
+- **Out of scope for now:** OAuth, additional asset types, mobile app, AI features (leave room, section 13), payments and paid plans (section 16: the app is **completely free** today; only the feature-gating skeleton is built).
 
 ## 2. Decisions already made
 
@@ -445,7 +445,7 @@ Each phase: create a branch, make small commits, include tests, and run with `do
 - [ ] Create the default "Gold" portfolio at registration.
 - [ ] Transaction CRUD with unit conversion and validation (positive numbers, cannot sell more than held).
 - [ ] Login/register UI and transaction form.
-- [ ] Entitlements skeleton (sections 16.3, 16.4): `FEATURES`, `EntitlementsService`, `@RequireFeature`, `GET /auth/me` returns entitlements, `BILLING_ENABLED=false` unlocks everything. No plan or payment tables yet.
+- [ ] Entitlements skeleton (sections 16.3, 16.4): `FEATURES`, `EntitlementsService`, `@RequireFeature`, `GET /auth/me` returns entitlements, `BILLING_ENABLED=false` unlocks boolean features while database Plan limits still apply. Plan configuration exists; payment tables remain future work.
 - Done when: data isolation tests between two users pass; auth rate limits work; guard tests pass in both `BILLING_ENABLED` modes.
 
 **Phase 3 - Portfolio summary (1-2 weeks)**
@@ -522,7 +522,14 @@ A future assistant may suggest buy/sell plans and investment strategy. To avoid 
 - **Check access by feature, not by plan name.** Code asks "does this user have `alerts.price`?", never "is this user PRO?". Plans can then change, new plans can be added, and single features can be granted without touching business code.
 - **The server decides.** The frontend uses entitlements only to show or lock UI; every paid API endpoint is checked again on the backend.
 - **A new feature means a new feature key**, even while it is free.
-- Master switch `BILLING_ENABLED` (default `false`): when `false`, every user has every feature with no limits. When `true`, access comes from plans and subscriptions.
+- Master switch `BILLING_ENABLED` (default `false`): when `false`, all boolean features are enabled, while numeric limits still come from the user's database Plan. Subscription/payment integration remains future work.
+
+**Current account configuration (user decision, 2026-11-29):** `User.type` is USER or ADMIN;
+`User.planCode` references a generic database `Plan`. FREE defaults to 3 portfolios and 15
+transactions per portfolio (including the default Gold portfolio); PRO has NULL/unlimited limits.
+Additional plans can be inserted without schema/code changes for their numeric limits. No admin
+site or payment processing is added yet. Existing data is preserved when accounts exceed a cap.
+See `api/docs/plan-settings.md` for configuration details.
 
 ### 16.2 Feature catalogue (feature keys, suggestions only)
 
@@ -530,8 +537,9 @@ Define them as typed constants in `common/features.ts`, never as scattered strin
 
 | Key | Type | Example Free plan | Example paid plan |
 |---|---|---|---|
-| `portfolio.max_count` | numeric limit | 1 (Gold only) | many portfolios |
-| `portfolio.max_transactions` | numeric limit | sensible cap | unlimited |
+| `account.plans` | on/off | plan comparison | plan comparison |
+| `portfolio.max_count` | numeric limit | 3 Gold portfolios | unlimited |
+| `portfolio.max_transactions` | numeric limit | 15 per portfolio | unlimited |
 | `portfolio.export_csv` | on/off | off or on | on |
 | `analytics.advanced` | on/off | off | on (advanced metrics, period comparison) |
 | `prices.history_full` | on/off | 1 year | full history |
@@ -553,7 +561,7 @@ type Entitlements = {
 ```
 
 Resolution order:
-1. If `BILLING_ENABLED=false`: every feature `enabled=true`, `limit=null`.
+1. Resolve the account's database Plan (default FREE). Numeric limits always come from that row; NULL means unlimited. If `BILLING_ENABLED=false`, all boolean features are enabled.
 2. Otherwise take the plan from the active subscription (`ACTIVE`/`TRIALING` and within the period), or `FREE` if none.
 3. Apply `UserEntitlementOverride` rows (trials, beta testers, support grants) that have not expired; they override the plan.
 
@@ -573,7 +581,11 @@ Frontend:
 - Locked features should show as **preview plus upgrade button** instead of being hidden. When `BILLING_ENABLED=false`, upgrade prompts never appear.
 - Handle the `FEATURE_LOCKED` / `LIMIT_REACHED` error codes from the API by opening an upgrade dialog, not a raw error.
 
-### 16.5 Additional data model (created in phase 5 only; additive migration, no change to existing tables)
+### 16.5 Future billing data model
+
+The current `Plan` table stores names and numeric limits and is already linked to `User.planCode`.
+The sketch below describes future billing capabilities; extend the existing Plan when that phase
+is requested. The profile currently provides a read-only plan comparison with upgrades disabled.
 
 ```prisma
 enum SubscriptionStatus { TRIALING ACTIVE PAST_DUE CANCELED EXPIRED }
@@ -673,11 +685,11 @@ model UserEntitlementOverride {
 ### 16.8 Do now in phase 2 (cheap, avoids rework)
 
 - [ ] `common/features.ts` with the feature keys.
-- [ ] `EntitlementsService`, `@RequireFeature`, `FeatureGuard`, `assertWithinLimit`; with `BILLING_ENABLED=false` everything is unlocked.
+- [ ] `EntitlementsService`, `@RequireFeature`, `FeatureGuard`, `assertWithinLimit`; with `BILLING_ENABLED=false` all boolean features are enabled and database numeric limits remain enforced.
 - [ ] `GET /auth/me` includes `entitlements`.
 - [ ] Frontend `useEntitlements()` and `<Feature>`; no upgrade screen yet.
 - [ ] Tests: the guard locks correctly for a FREE user when `BILLING_ENABLED=true` and unlocks when `false`; overrides before and after expiry; cache invalidation when access changes.
-- **Not yet:** Plan/Subscription/Payment tables, payment integration, pricing page.
+- **Not yet:** Subscription/Payment tables, payment integration, pricing page. Plan configuration and a read-only profile comparison already exist.
 
 ### 16.9 Decisions the user must make before phase 5
 

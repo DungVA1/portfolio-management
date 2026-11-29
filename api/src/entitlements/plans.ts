@@ -4,20 +4,21 @@ export type FeatureGrant = { enabled: boolean; limit: number | null }; // limit 
 export type PlanFeatures = Record<FeatureKey, FeatureGrant>;
 
 /**
- * Plan catalogue used only when BILLING_ENABLED=true. Phase 5 moves this into the Plan/PlanFeature
- * tables. Which features are paid is a business decision that is NOT made yet (PLAN.md section 16.9);
- * these values are placeholders taken from the suggestions in section 16.2.
+ * Legacy boolean feature catalogue. Numeric limits for every plan come from Plan in PostgreSQL;
+ * FREE values also serve as conservative fallbacks for a missing plan record.
  */
 export const DEFAULT_PLAN = 'FREE';
 export const PLAN_ORDER = ['FREE', 'PRO'] as const;
+export const DEFAULT_FREE_LIMITS = { maxPortfolios: 3, maxTransactionsPerPortfolio: 15 } as const;
 
 const on = (limit: number | null = null): FeatureGrant => ({ enabled: true, limit });
 const off: FeatureGrant = { enabled: false, limit: null };
 
 export const PLAN_CATALOGUE: Record<(typeof PLAN_ORDER)[number], PlanFeatures> = {
   FREE: {
-    [Feature.PortfolioMaxCount]: on(1),
-    [Feature.PortfolioMaxTransactions]: on(500),
+    [Feature.AccountPlans]: on(),
+    [Feature.PortfolioMaxCount]: on(DEFAULT_FREE_LIMITS.maxPortfolios),
+    [Feature.PortfolioMaxTransactions]: on(DEFAULT_FREE_LIMITS.maxTransactionsPerPortfolio),
     [Feature.PortfolioExportCsv]: off,
     [Feature.AnalyticsBasic]: on(),
     [Feature.AnalyticsAdvanced]: off,
@@ -26,6 +27,7 @@ export const PLAN_CATALOGUE: Record<(typeof PLAN_ORDER)[number], PlanFeatures> =
     [Feature.AiAdvisor]: off,
   },
   PRO: {
+    [Feature.AccountPlans]: on(),
     [Feature.PortfolioMaxCount]: on(),
     [Feature.PortfolioMaxTransactions]: on(),
     [Feature.PortfolioExportCsv]: on(),

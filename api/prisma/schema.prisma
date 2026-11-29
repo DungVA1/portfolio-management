@@ -26,10 +26,29 @@ enum AssetType {
   GOLD // add COIN etc. later
 }
 
+enum UserType {
+  USER
+  ADMIN
+}
+
+// Database-controlled plans; null limits mean unlimited. Subscription billing can reference code later.
+model Plan {
+  code                        String   @id
+  name                        String
+  maxPortfolios               Int?
+  maxTransactionsPerPortfolio Int?
+  isActive                    Boolean  @default(true)
+  updatedAt                   DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  users                       User[]
+}
+
 model User {
   id            String         @id @default(uuid())
   email         String         @unique // cannot be changed by the user
   name          String? // display name, optional
+  type          UserType       @default(USER)
+  planCode      String         @default("FREE")
+  plan          Plan           @relation(fields: [planCode], references: [code], onDelete: Restrict, onUpdate: Cascade)
   passwordHash  String
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   portfolios    Portfolio[]

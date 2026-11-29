@@ -100,6 +100,8 @@
   },
   "portfolio": {
     "overviewTitle": "My portfolios",
+    "planUsage": "{count} of {limit} portfolios used",
+    "transactionLimitReached": "This portfolio has reached its limit of {limit} transactions. You can still edit or delete existing transactions.",
     "totalTitle": "All portfolios",
     "valueAtSell": "Value at sell price",
     "valueAtBuy": "Value at buy price",
@@ -192,6 +194,21 @@
     "featureLocked": "This feature is not included in your current plan.",
     "limitReached": "You have reached the limit of your current plan ({limit}).",
     "close": "OK"
+  },
+  "plans": {
+    "yourPlan": "Your plan",
+    "upgradePlan": "Upgrade plan",
+    "compareTitle": "Compare plans",
+    "compareDescription": "Compare the portfolio and transaction limits included in each plan.",
+    "unavailable": "Plan upgrades are not available yet. You can compare plans below.",
+    "current": "Current plan",
+    "choosePlan": "Choose {name}",
+    "portfolios": "Portfolios per account",
+    "transactionsPerPortfolio": "Transactions per portfolio",
+    "portfolioCount": "{count, plural, one {# portfolio} other {# portfolios}}",
+    "transactionCount": "{count, plural, one {# transaction} other {# transactions}}",
+    "unlimited": "Unlimited",
+    "noPlans": "No plans are available right now."
   },
   "account": {
     "title": "Your account",

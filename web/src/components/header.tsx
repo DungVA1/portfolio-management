@@ -90,6 +90,7 @@ function UserButton({ user, active }: { user: User; active: boolean }) {
         {label.trim().charAt(0).toUpperCase()}
       </span>
       <span className="hidden max-w-40 truncate sm:inline">{label}</span>
+      {user.plan && <span className="max-w-24 truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title={user.plan.name}>{user.plan.name}</span>}
     </Link>
   );
 }

@@ -1,5 +1,6 @@
 /** Feature keys (PLAN.md section 16.2). Business code checks features, never plan names. */
 export const Feature = {
+  AccountPlans: 'account.plans',
   PortfolioMaxCount: 'portfolio.max_count',
   PortfolioMaxTransactions: 'portfolio.max_transactions',
   PortfolioExportCsv: 'portfolio.export_csv',

@@ -16,7 +16,7 @@ const auth = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/auth/auth-context', () => ({ useAuth: () => auth }));
 
-const me: User = { id: 'u1', email: 'dung@example.com', name: null, createdAt: '2026-01-15T00:00:00.000Z' };
+const me: User = { id: 'u1', email: 'dung@example.com', name: null, type: 'USER', createdAt: '2026-01-15T00:00:00.000Z' };
 
 function setup() {
   auth.user = me;

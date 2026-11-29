@@ -8,12 +8,15 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { useTotalSummary } from '@/lib/api/hooks';
 import { formatSignedVnd, formatVnd } from '@/lib/format';
 import { useErrorMessage } from '@/lib/use-error-message';
+import { useEntitlements } from '@/lib/entitlements';
 
 function Overview() {
   const t = useTranslations();
   const locale = useLocale();
   const errorMessage = useErrorMessage();
   const summary = useTotalSummary();
+  const { limit } = useEntitlements();
+  const portfolioLimit = limit('portfolio.max_count');
 
   if (summary.isPending) return <LoadingState />;
   if (summary.isError)
@@ -27,6 +30,9 @@ function Overview() {
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold">{t('portfolio.overviewTitle')}</h1>
+      {portfolioLimit !== undefined && portfolioLimit !== null && (
+        <p className="text-sm text-stone-600">{t('portfolio.planUsage', { count: s.portfolioCount, limit: portfolioLimit })}</p>
+      )}
 
       <section className="card" aria-labelledby="totals-title">
         <h2 id="totals-title" className="mb-3 text-lg font-semibold">
