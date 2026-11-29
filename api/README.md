@@ -16,6 +16,7 @@ cp .env.example .env            # then fill in secrets; DB/Redis passwords must 
 docker compose -f ../docker-compose.yml up -d postgres redis
 npm install
 npx prisma migrate dev          # apply migrations to the local database
+npm run db:seed                 # initial plans and ADMIN/PRO account; preserves existing records
 npm run start:dev               # http://localhost:3001/api/v1, Swagger at /api/docs
 ```
 
@@ -25,6 +26,7 @@ Generate the JWT secrets with `openssl rand -base64 48` (two different values).
 |---|---|
 | `npm run start:dev` | API with hot reload (collector runs in-process) |
 | `npm run build` | `prisma generate` + compile to `dist/` |
+| `npm run db:seed` | build and seed missing plans plus the initial `admin@pflm.com` ADMIN/PRO account; see [initialization details](docs/plan-settings.md#initial-database-seed) |
 | `npm run lint` / `npm run typecheck` | ESLint (incl. `n/no-process-env`) / tsc |
 | `npm test` | unit tests (no database needed) |
 | `npm run test:e2e` | e2e tests against `<db>_test` and Redis db 15 derived from `.env` (needs local postgres + redis) |

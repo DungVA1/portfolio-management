@@ -1,3 +1,5 @@
+import type { PriceRange } from '@/lib/api/types';
+
 export const CHART_COLORS = {
   sell: '#b45309', // amber-700
   buy: '#0369a1', // sky-700
@@ -74,9 +76,46 @@ export function axisPointerFor(_group?: string) {
 
 /** One time range covering every series of the linked charts (earliest to latest point). */
 export function sharedTimeRange(...series: readonly (readonly { t: string }[])[]): SyncProps['timeRange'] {
-  const times = series.flat().map((p) => Date.parse(p.t)).filter(Number.isFinite);
+  const times = series
+    .flat()
+    .map((p) => Date.parse(p.t))
+    .filter(Number.isFinite);
   if (!times.length) return undefined;
   const min = Math.min(...times);
   const max = Math.max(...times);
   return min === max ? { min: min - 43_200_000, max: max + 43_200_000 } : { min, max }; // pad a single point by 12 h
 }
+
+/** Range controls select a complete window through now, regardless of how sparse the data is. */
+export function selectedTimeRange(
+  range: PriceRange,
+  now: number,
+  ...series: readonly (readonly { t: string }[])[]
+) {
+  const times = series
+    .flat()
+    .map((point) => Date.parse(point.t))
+    .filter(Number.isFinite);
+  const end = Math.max(now, ...times);
+  if (range === 'all') {
+    const first = times.length ? Math.min(...times) : end - 86_400_000;
+    return { min: first < end ? first : end - 43_200_000, max: end };
+  }
+  const days = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
+  return { min: end - days[range] * 86_400_000, max: end };
+}
+
+/** Shared Gold chart controls and palette; extend these for new portfolio charts. */
+export const CHART_LEGEND = { top: 0, type: 'scroll' } as const;
+export const CHART_DATA_ZOOM = [
+  { type: 'inside', filterMode: 'none' },
+  { type: 'slider', filterMode: 'none', height: 18, bottom: 8 },
+];
+export const ASSET_LINE_COLORS = [
+  CHART_COLORS.value,
+  CHART_COLORS.buy,
+  '#047857',
+  '#7c3aed',
+  '#be185d',
+  '#0e7490',
+];

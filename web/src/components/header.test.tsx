@@ -5,7 +5,9 @@ import { renderWithIntl } from '@/test/render';
 import { Header } from './header';
 
 const nav = vi.hoisted(() => ({ pathname: '/', refresh: vi.fn() }));
-const auth = vi.hoisted(() => ({ value: { status: 'anonymous', user: null } as { status: string; user: unknown } }));
+const auth = vi.hoisted(() => ({
+  value: { status: 'anonymous', user: null } as { status: string; user: unknown },
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
@@ -14,7 +16,10 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/auth/auth-context', () => ({ useAuth: () => auth.value }));
 
 const signedIn = (name: string | null) => {
-  auth.value = { status: 'authenticated', user: { id: 'u1', email: 'dung@example.com', name, createdAt: '2026-01-01T00:00:00.000Z' } };
+  auth.value = {
+    status: 'authenticated',
+    user: { id: 'u1', email: 'dung@example.com', name, createdAt: '2026-01-01T00:00:00.000Z' },
+  };
 };
 
 describe('Header', () => {
@@ -39,34 +44,44 @@ describe('Header', () => {
     signedIn('Dung');
     renderWithIntl(<Header />);
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Account settings for Dung' })).toHaveAttribute('href', '/account');
+    expect(screen.getByRole('link', { name: 'Account settings for Dung' })).toHaveAttribute(
+      'href',
+      '/account',
+    );
   });
 
   it('falls back to the email when there is no name', () => {
     signedIn(null);
     renderWithIntl(<Header />);
-    expect(screen.getByRole('link', { name: 'Account settings for dung@example.com' })).toHaveAttribute('href', '/account');
+    expect(screen.getByRole('link', { name: 'Account settings for dung@example.com' })).toHaveAttribute(
+      'href',
+      '/account',
+    );
   });
 
   it('anonymous users see Prices only, plus log in and sign up', () => {
     renderWithIntl(<Header />);
-    expect(within(screen.getByRole('navigation')).getAllByRole('link').map((l) => l.textContent)).toEqual(['Prices']);
+    expect(
+      within(screen.getByRole('navigation'))
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Prices']);
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument();
   });
 
-  it('switches language with the flag buttons', async () => {
+  it('switches language with the segmented control', async () => {
     const user = userEvent.setup();
     renderWithIntl(<Header />);
-    const group = within(screen.getByRole('group', { name: 'Language' }));
-    expect(group.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-    const vie = group.getByRole('button', { name: 'Switch to Tiếng Việt' });
-    expect(vie).toHaveTextContent('Vie');
-    expect(vie).toHaveAttribute('aria-pressed', 'false');
+    const group = within(screen.getByRole('radiogroup', { name: 'Language' }));
+    expect(group.getByRole('radio', { name: 'English' })).toBeChecked();
+    const vie = group.getByRole('radio', { name: 'Tiếng Việt' });
+    expect(vie.closest('label')).toHaveTextContent('VI');
+    expect(vie).not.toBeChecked();
 
-    await user.click(group.getByRole('button', { name: 'English' }));
+    await user.click(group.getByRole('radio', { name: 'English' }).closest('label')!);
     expect(nav.refresh).not.toHaveBeenCalled();
-    await user.click(vie);
+    await user.click(vie.closest('label')!);
     expect(document.cookie).toContain('NEXT_LOCALE=vi');
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
@@ -75,7 +90,7 @@ describe('Header', () => {
     signedIn(null);
     renderWithIntl(<Header />, 'vi');
     expect(screen.getByRole('link', { name: 'Giá vàng' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tiếng Việt' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Chuyển sang English' })).toHaveTextContent('Eng');
+    expect(screen.getByRole('radio', { name: 'Tiếng Việt' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'English' }).closest('label')).toHaveTextContent('EN');
   });
 });

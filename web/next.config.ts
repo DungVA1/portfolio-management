@@ -13,9 +13,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   /**
-   * Optional (Vercel): serve the API under this site's own origin. Browsers then call
-   * https://<web>/api/v1/... and the refresh cookie stays first-party; separate *.vercel.app
-   * projects are different sites, so a cross-site cookie would never be sent.
+   * Optional proxy for public and Bearer-authenticated API requests.
+   * Cookie-based auth already uses our same-origin auth route so refresh survives reloads
+   * even when this proxy is unset and the API is on another site.
    */
   async rewrites() {
     const target = getApiProxyTarget();

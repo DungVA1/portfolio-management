@@ -23,7 +23,14 @@ enum TxType {
 }
 
 enum AssetType {
-  GOLD // add COIN etc. later
+  GOLD
+  CRYPTO
+  BANKING
+}
+
+enum DepositTermUnit {
+  MONTHS
+  DAYS
 }
 
 enum UserType {
@@ -75,8 +82,67 @@ model Portfolio {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
+  cryptoTrades CryptoTrade[]
+  cryptoQuotes CryptoQuote[]
+  deposits     BankDeposit[]
 
   @@index([userId])
+}
+
+// Quotes and trades use VND. coinKey distinguishes tokens with identical symbols.
+model CryptoTrade {
+  id          String    @id @default(uuid())
+  portfolioId String
+  coinKey     String
+  symbol      String
+  type        TxType
+  quantity    Decimal   @db.Decimal(32, 12)
+  price       Decimal   @db.Decimal(28, 8)
+  fee         Decimal   @default(0) @db.Decimal(24, 4)
+  occurredAt  DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId, occurredAt])
+}
+
+model CryptoQuote {
+  id          String    @id @default(uuid())
+  portfolioId String
+  coinKey     String
+  price       Decimal   @db.Decimal(28, 8)
+  observedAt  DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, coinKey, observedAt])
+}
+
+model Bank {
+  code     String        @id
+  name     String
+  isActive Boolean       @default(true)
+  deposits BankDeposit[]
+}
+
+model BankDeposit {
+  id           String          @id @default(uuid())
+  portfolioId  String
+  label        String
+  bankCode     String
+  bankName     String // snapshot, or user-entered name for OTHER
+  currency     String          @default("VND")
+  principal    Decimal         @db.Decimal(24, 4)
+  annualRate   Decimal         @db.Decimal(9, 4)
+  depositDate  DateTime        @db.Date
+  termValue    Int
+  termUnit     DepositTermUnit
+  maturityDate DateTime        @db.Date
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  bank         Bank            @relation(fields: [bankCode], references: [code], onDelete: Restrict)
+  portfolio    Portfolio       @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId, depositDate])
 }
 
 model Transaction {

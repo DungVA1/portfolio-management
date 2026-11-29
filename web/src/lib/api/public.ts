@@ -17,6 +17,6 @@ export function fetchPriceHistory(
   return requestJson(
     clientEnv.NEXT_PUBLIC_API_URL,
     `/prices/history?product=${encodeURIComponent(product)}&range=${range}`,
-    { signal },
+    { signal, cache: 'no-cache' },
   );
 }

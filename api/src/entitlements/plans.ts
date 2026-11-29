@@ -17,6 +17,8 @@ const off: FeatureGrant = { enabled: false, limit: null };
 export const PLAN_CATALOGUE: Record<(typeof PLAN_ORDER)[number], PlanFeatures> = {
   FREE: {
     [Feature.AccountPlans]: on(),
+    [Feature.PortfolioCrypto]: on(),
+    [Feature.PortfolioBanking]: on(),
     [Feature.PortfolioMaxCount]: on(DEFAULT_FREE_LIMITS.maxPortfolios),
     [Feature.PortfolioMaxTransactions]: on(DEFAULT_FREE_LIMITS.maxTransactionsPerPortfolio),
     [Feature.PortfolioExportCsv]: off,
@@ -28,6 +30,8 @@ export const PLAN_CATALOGUE: Record<(typeof PLAN_ORDER)[number], PlanFeatures> =
   },
   PRO: {
     [Feature.AccountPlans]: on(),
+    [Feature.PortfolioCrypto]: on(),
+    [Feature.PortfolioBanking]: on(),
     [Feature.PortfolioMaxCount]: on(),
     [Feature.PortfolioMaxTransactions]: on(),
     [Feature.PortfolioExportCsv]: on(),

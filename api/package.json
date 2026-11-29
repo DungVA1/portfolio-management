@@ -10,6 +10,7 @@
   },
   "scripts": {
     "prisma:generate": "prisma generate",
+    "db:seed": "npm run build && prisma db seed",
     "build": "prisma generate && nest build",
     "vercel-build": "prisma generate && nest build && mkdir -p public && sh scripts/migrate-on-vercel-production.sh",
     "start": "nest start",
@@ -25,7 +26,8 @@
     "price:backfill": "nest build && node dist/collector/cli/backfill.js",
     "price:backfill:ytd": "nest build && node dist/collector/cli/backfill.js --year-to-date",
     "price:backfill:1y": "nest build && node dist/collector/cli/backfill.js --days 365",
-    "price:transfer": "npm run build && node dist/collector/cli/transfer-prices.js"
+    "price:transfer": "npm run build && node dist/collector/cli/transfer-prices.js",
+    "admin:create": "npm run build && node dist/users/cli/create-admin.js"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.0.2",

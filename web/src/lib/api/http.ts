@@ -3,7 +3,7 @@ import { ApiError, type ApiErrorBody } from './errors';
 export const API_PREFIX = '/api/v1';
 
 export type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   token?: string | null;
   credentials?: RequestCredentials;
@@ -12,7 +12,11 @@ export type RequestOptions = {
 };
 
 /** Low-level JSON request to `<baseUrl>/api/v1<path>`. Throws ApiError on any failure. */
-export async function requestJson<T>(baseUrl: string, path: string, options: RequestOptions = {}): Promise<T> {
+export async function requestJson<T>(
+  baseUrl: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;

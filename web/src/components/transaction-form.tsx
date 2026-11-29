@@ -1,5 +1,9 @@
 'use client';
+import { renderMoney } from './money-amount';
 
+import { Button, TextArea, Form } from './ui';
+
+import { Radio } from 'antd';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -32,7 +36,8 @@ function decimalField() {
     .superRefine((v, ctx) => {
       if (v === '') return ctx.addIssue({ code: 'custom', message: 'required' });
       if (!/^\d+(\.\d+)?$/.test(v)) return ctx.addIssue({ code: 'custom', message: 'decimal' });
-      if ((v.split('.')[1] ?? '').length > MAX_DECIMALS) return ctx.addIssue({ code: 'custom', message: 'maxDecimals' });
+      if ((v.split('.')[1] ?? '').length > MAX_DECIMALS)
+        return ctx.addIssue({ code: 'custom', message: 'maxDecimals' });
       if (!(Number(v) > 0)) ctx.addIssue({ code: 'custom', message: 'positive' });
     });
 }
@@ -96,7 +101,15 @@ export function marketPriceFor(latest: LatestPrice, type: 'BUY' | 'SELL', unit: 
 }
 
 function emptyValues(now: Date): TransactionFormValues {
-  return { type: 'BUY', quantity: '', unit: 'CHI', price: '', priceUnit: 'CAY', occurredAt: utcIsoToVnLocal(now), note: '' };
+  return {
+    type: 'BUY',
+    quantity: '',
+    unit: 'CHI',
+    price: '',
+    priceUnit: 'CAY',
+    occurredAt: utcIsoToVnLocal(now),
+    note: '',
+  };
 }
 
 type Props = {
@@ -142,7 +155,10 @@ export function TransactionForm({
     try {
       const latest = await getMarketPrice();
       const side = (txType ?? 'BUY') as 'BUY' | 'SELL';
-      form.setValue('price', marketPriceFor(latest, side, (priceUnit ?? 'CAY') as Unit), { shouldValidate: true, shouldDirty: true });
+      form.setValue('price', marketPriceFor(latest, side, (priceUnit ?? 'CAY') as Unit), {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
       setMarketFill({ side, updatedAt: latest.sourceUpdatedAt, stale: latest.stale });
     } catch {
       setMarketFill({ error: true });
@@ -192,22 +208,30 @@ export function TransactionForm({
   ));
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-label={mode === 'create' ? t('portfolio.addTransaction') : t('portfolio.editTransaction')}>
+    <Form
+      onSubmit={submit}
+      noValidate
+      className="space-y-4"
+      aria-label={mode === 'create' ? t('portfolio.addTransaction') : t('portfolio.editTransaction')}
+    >
       {serverError != null && <ErrorState message={errorMessage(serverError)} />}
 
       <fieldset>
         <legend className="label">{t('tx.type')}</legend>
-        <div className="flex gap-4">
-          {(['BUY', 'SELL'] as const).map((type) => (
-            <label key={type} className="flex items-center gap-2 text-sm">
-              <input type="radio" value={type} {...form.register('type')} />
-              {t(`tx.${type}`)}
-            </label>
-          ))}
-        </div>
+        <Controller
+          control={form.control}
+          name="type"
+          render={({ field }) => (
+            <Radio.Group
+              value={field.value}
+              onChange={(event) => field.onChange(event.target.value)}
+              options={(['BUY', 'SELL'] as const).map((type) => ({ value: type, label: t(`tx.${type}`) }))}
+            />
+          )}
+        />
       </fieldset>
 
-      <div className="grid grid-cols-[1fr_auto] gap-2">
+      <div className="grid grid-cols-1 gap-2 min-[384px]:grid-cols-[minmax(0,1fr)_144px]">
         <div>
           <label htmlFor="tx-quantity" className="label">
             {t('tx.quantity')}
@@ -216,65 +240,88 @@ export function TransactionForm({
             control={form.control}
             name="quantity"
             render={({ field }) => (
-              <DecimalInput id="tx-quantity" autoComplete="off" className="input" value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} ref={field.ref} />
+              <DecimalInput
+                id="tx-quantity"
+                autoComplete="off"
+                className="input"
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+              />
             )}
           />
           {fieldError(errors.quantity?.message)}
         </div>
-        <div>
+        <div className="w-36">
           <label htmlFor="tx-unit" className="label">
             {t('tx.unit')}
           </label>
-          <Select id="tx-unit" {...form.register('unit')}>
-            {unitOptions}
-          </Select>
+          <Controller
+            control={form.control}
+            name="unit"
+            render={({ field }) => (
+              <Select id="tx-unit" value={field.value} onChange={field.onChange} onBlur={field.onBlur}>
+                {unitOptions}
+              </Select>
+            )}
+          />
         </div>
       </div>
 
-      <div className="grid grid-cols-[1fr_auto] gap-2">
-        <div>
+      <div className="grid grid-cols-1 gap-2 min-[384px]:grid-cols-[minmax(0,1fr)_144px]">
+        <div className="min-w-0">
           <label htmlFor="tx-price" className="label">
             {t('tx.price')}
           </label>
-          <div className="flex">
-            <Controller
-              control={form.control}
-              name="price"
-              render={({ field }) => (
-                <DecimalInput
-                  id="tx-price"
-                  autoComplete="off"
-                  className="input min-w-0 rounded-r-none"
-                  value={field.value}
-                  onChange={(v) => {
-                    setMarketFill(null); // typed by hand: the market hint no longer applies
-                    field.onChange(v);
-                  }}
-                  onBlur={field.onBlur}
-                  name={field.name}
-                  ref={field.ref}
-                />
-              )}
-            />
-            <button
+          <Controller
+            control={form.control}
+            name="price"
+            render={({ field }) => (
+              <DecimalInput
+                id="tx-price"
+                autoComplete="off"
+                className="input min-w-0"
+                value={field.value}
+                onChange={(v) => {
+                  setMarketFill(null); // typed by hand: the market hint no longer applies
+                  field.onChange(v);
+                }}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+              />
+            )}
+          />
+          <div className="mt-1">
+            <Button
               type="button"
+              variant="link"
+              size="small"
               onClick={() => void fillMarketPrice()}
               disabled={marketLoading}
               title={t('tx.useMarketPriceTitle')}
-              className="shrink-0 whitespace-nowrap rounded-r-lg border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-medium text-amber-800 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:opacity-60"
+              className="!h-5 !p-0 !text-xs"
             >
               {marketLoading ? t('tx.marketPriceLoading') : t('tx.useMarketPrice')}
-            </button>
+            </Button>
           </div>
           {errors.price ? fieldError(errors.price.message) : priceHint()}
         </div>
-        <div>
+        <div className="w-36">
           <label htmlFor="tx-price-unit" className="label">
             {t('tx.priceUnit')}
           </label>
-          <Select id="tx-price-unit" {...form.register('priceUnit')}>
-            {unitOptions}
-          </Select>
+          <Controller
+            control={form.control}
+            name="priceUnit"
+            render={({ field }) => (
+              <Select id="tx-price-unit" value={field.value} onChange={field.onChange} onBlur={field.onBlur}>
+                {unitOptions}
+              </Select>
+            )}
+          />
         </div>
       </div>
 
@@ -303,26 +350,26 @@ export function TransactionForm({
         <label htmlFor="tx-note" className="label">
           {t('tx.note')}
         </label>
-        <textarea id="tx-note" rows={2} maxLength={500} className="input" {...form.register('note')} />
+        <TextArea id="tx-note" rows={2} maxLength={500} className="input" {...form.register('note')} />
         {fieldError(errors.note?.message)}
       </div>
 
       {estimate != null && (
         <p className="text-sm text-stone-600" aria-live="polite">
-          {t('tx.estimatedTotal', { total: formatVnd(estimate, locale) })}
+          {renderMoney(t('tx.estimatedTotal', { total: formatVnd(estimate, locale) }))}
         </p>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn-primary" disabled={isSubmitting}>
+        <Button type="submit" variant="primary" disabled={isSubmitting}>
           {isSubmitting ? t('tx.saving') : mode === 'create' ? t('tx.submitCreate') : t('tx.submitUpdate')}
-        </button>
+        </Button>
         {onCancel && (
-          <button type="button" className="btn-secondary" onClick={onCancel}>
+          <Button type="button" variant="default" onClick={onCancel}>
             {t('common.cancel')}
-          </button>
+          </Button>
         )}
       </div>
-    </form>
+    </Form>
   );
 }

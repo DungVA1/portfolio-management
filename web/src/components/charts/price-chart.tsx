@@ -1,11 +1,30 @@
 'use client';
+import { renderMoney } from '@/components/money-amount';
+import { moneyHtml } from '@/lib/money-text';
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useRef } from 'react';
 import type { PricePoint, TimelineMarker } from '@/lib/api/types';
-import { formatCompact, formatDate, formatDateTime, formatPercent, formatSignedVnd, formatVnd } from '@/lib/format';
+import {
+  formatCompact,
+  formatDate,
+  formatDateTime,
+  formatPercent,
+  formatSignedVnd,
+  formatVnd,
+} from '@/lib/format';
 import { CHI_PER_CAY } from '@/lib/units';
-import { axisPointerFor, gridFor, CHART_COLORS, EXTREME_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
+import {
+  axisPointerFor,
+  gridFor,
+  CHART_DATA_ZOOM,
+  CHART_LEGEND,
+  CHART_COLORS,
+  EXTREME_COLORS,
+  LINE_POINTS,
+  timeAxis,
+  type SyncProps,
+} from './chart-theme';
 import { avgCostAt, avgCostSeries } from './avg-cost';
 import { extremes } from './extremes';
 import { EChart, type EChartsCoreOption } from './echart';
@@ -16,46 +35,91 @@ const AVG_SERIES_ID = 'avg-cost';
 
 type Props = SyncProps & {
   points: PricePoint[];
+  /** Last real quote before the selected range, for the clipped entering segment. */
+  previousPoint?: PricePoint | null;
   /** BUY/SELL markers drawn at the traded price per luong. */
   markers?: TimelineMarker[];
   height?: number;
 };
 
 /** Buy and sell price per luong over time: straight lines between published prices. */
-export function PriceChart({ points, markers = [], height = 320, group, timeRange }: Props) {
+export function PriceChart({ points, previousPoint, markers = [], height = 320, group, timeRange }: Props) {
   const t = useTranslations('chart');
   const locale = useLocale();
   const pointer = useRef<number | undefined>(undefined); // exact hovered time, set by EChart
 
+  const visiblePoints = useMemo(
+    () =>
+      points.filter(
+        (p) => !timeRange || (Date.parse(p.t) >= timeRange.min && Date.parse(p.t) <= timeRange.max),
+      ),
+    [points, timeRange],
+  );
   const option = useMemo<EChartsCoreOption>(() => {
-    const timed = points.map((p) => ({ time: Date.parse(p.t), point: p })).sort((x, y) => x.time - y.time);
-    const sortedMarkers = [...markers].sort((x, y) => Date.parse(x.t) - Date.parse(y.t));
-    const sell = points.map((p) => [Date.parse(p.t), Number(p.sellPrice)]);
-    const buy = points.map((p) => [Date.parse(p.t), Number(p.buyPrice)]);
+    const timed = [...(previousPoint ? [previousPoint] : []), ...points]
+      .map((p) => ({ time: Date.parse(p.t), point: p }))
+      .sort((x, y) => x.time - y.time);
+    const sortedMarkers = [...new Map(markers.map((marker) => [marker.transactionId, marker])).values()].sort(
+      (x, y) => Date.parse(x.t) - Date.parse(y.t),
+    );
+    const lineData = (key: 'sellPrice' | 'buyPrice') => {
+      const data: unknown[] = timed.map(({ time, point }) => [time, Number(point[key])]);
+      const last = timed.at(-1);
+      // Continue the last known quote to now without inventing a new observed price or marker.
+      if (last && timeRange && last.time < timeRange.max) {
+        data.push({ value: [timeRange.max, Number(last.point[key])], symbol: 'none' });
+      }
+      return data;
+    };
+    const sell = lineData('sellPrice');
+    const buy = lineData('buyPrice');
     const toMarker = (m: TimelineMarker) => ({
+      transactionId: m.transactionId,
       value: [Date.parse(m.t), Number(m.pricePerChi) * 10],
       quantityChi: m.quantityChi,
     });
-    const buyMarkers = markers.filter((m) => m.type === 'BUY').map(toMarker);
-    const sellMarkers = markers.filter((m) => m.type === 'SELL').map(toMarker);
+    const buyMarkers = sortedMarkers.filter((m) => m.type === 'BUY').map(toMarker);
+    const sellMarkers = sortedMarkers.filter((m) => m.type === 'SELL').map(toMarker);
 
     // highest / lowest point of each line within the selected range
-    const markPoint = {
-      symbol: 'circle',
-      symbolSize: 10,
-      data: [
-        { type: 'max', valueIndex: 1, name: t('high'), itemStyle: { color: EXTREME_COLORS.high }, label: { position: 'top' } },
-        { type: 'min', valueIndex: 1, name: t('low'), itemStyle: { color: EXTREME_COLORS.low }, label: { position: 'bottom' } },
-      ],
-      label: {
-        show: true,
-        fontSize: 10,
-        formatter: (p: { name: string; value: number }) => `${p.name} ${formatCompact(p.value, locale)}`,
-      },
+    const markPoint = (key: 'sellPrice' | 'buyPrice') => {
+      const ext = extremes(visiblePoints, (p) => Number(p[key]));
+      return {
+        symbol: 'circle',
+        symbolSize: 10,
+        data: ext
+          ? (['high', 'low'] as const).map((kind) => ({
+              coord: [Date.parse(ext[kind].t), ext[kind].value],
+              value: ext[kind].value,
+              name: t(kind),
+              itemStyle: { color: EXTREME_COLORS[kind] },
+              label: { position: kind === 'high' ? 'top' : 'bottom' },
+            }))
+          : [],
+        label: {
+          show: true,
+          fontSize: 10,
+          formatter: (p: { name: string; value: number }) => `${p.name} ${formatCompact(p.value, locale)}`,
+        },
+      };
     };
     const series: unknown[] = [
-      { name: t('sell'), type: 'line', ...LINE_POINTS, data: sell, color: CHART_COLORS.sell, markPoint },
-      { name: t('buy'), type: 'line', ...LINE_POINTS, data: buy, color: CHART_COLORS.buy, markPoint },
+      {
+        name: t('sell'),
+        type: 'line',
+        ...LINE_POINTS,
+        data: sell,
+        color: CHART_COLORS.sell,
+        markPoint: markPoint('sellPrice'),
+      },
+      {
+        name: t('buy'),
+        type: 'line',
+        ...LINE_POINTS,
+        data: buy,
+        color: CHART_COLORS.buy,
+        markPoint: markPoint('buyPrice'),
+      },
     ];
     if (buyMarkers.length) {
       series.push({
@@ -70,7 +134,7 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
     }
     // your weighted average cost (per luong, like the market lines), straight from point to point;
     // the tooltip shows the exact average in effect at the hovered time
-    const avgPoints = avgCostSeries(markers, timeRange);
+    const avgPoints = avgCostSeries(sortedMarkers, timeRange);
     if (avgPoints.length) {
       series.push({
         id: AVG_SERIES_ID,
@@ -99,13 +163,19 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
     return {
       animation: false,
       grid: gridFor(group),
-      legend: { top: 0, type: 'scroll' },
+      legend: CHART_LEGEND,
       tooltip: {
         trigger: 'axis',
         axisPointer: axisPointerFor(group),
         confine: true,
         formatter: (params: unknown) => {
-          const hovered = hoveredTime(params, pointer);
+          const targetId = !Array.isArray(params)
+            ? (params as { data?: { transactionId?: string } } | null)?.data?.transactionId
+            : undefined;
+          const target = targetId
+            ? sortedMarkers.find((marker) => marker.transactionId === targetId)
+            : undefined;
+          const hovered = target ? Date.parse(target.t) : hoveredTime(params, pointer);
           if (hovered === undefined) return '';
           // between price A and price B, show A (the last published price at or before the mouse)
           const a = lastAtOrBefore(timed, hovered, (p) => p.time);
@@ -114,20 +184,19 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
           const buyA = Number(a.point.buyPrice);
           const rows = [
             formatDateTime(a.point.t, locale),
-            `${dot(CHART_COLORS.sell)}${t('sell')}: ${formatVnd(sellA, locale)}`,
-            `${dot(CHART_COLORS.buy)}${t('buy')}: ${formatVnd(buyA, locale)}`,
+            `${dot(CHART_COLORS.sell)}${t('sell')}: ${moneyHtml(formatVnd(sellA, locale))}`,
+            `${dot(CHART_COLORS.buy)}${t('buy')}: ${moneyHtml(formatVnd(buyA, locale))}`,
           ];
-          // your transactions since price A, up to the mouse
-          for (const m of sortedMarkers) {
-            const mt = Date.parse(m.t);
-            if (mt < a.time || mt > hovered) continue;
+          // Show the hovered trade, or the latest trade in this quote interval, exactly once.
+          const m = target ?? lastAtOrBefore(sortedMarkers, hovered, (marker) => Date.parse(marker.t));
+          if (m && (target || Date.parse(m.t) >= a.time)) {
             const color = m.type === 'BUY' ? CHART_COLORS.buyMarker : CHART_COLORS.sellMarker;
             const indent = '<br/>&nbsp;&nbsp;&nbsp;';
             rows.push(
               `${dot(color)}${t(m.type === 'BUY' ? 'buyMarker' : 'sellMarker')} (${formatDateTime(m.t, locale)}): ` +
-                `${formatVnd(Number(m.pricePerChi) * CHI_PER_CAY, locale)}` +
+                `${moneyHtml(formatVnd(Number(m.pricePerChi) * CHI_PER_CAY, locale))}` +
                 `${indent}${quantityText(m.quantityChi, locale, t)}` +
-                `${indent}${t('avgAtTx')}: ${formatVnd(Number(m.avgCostPerChi) * CHI_PER_CAY, locale)}`,
+                `${indent}${t('avgAtTx')}: ${moneyHtml(formatVnd(Number(m.avgCostPerChi) * CHI_PER_CAY, locale))}`,
             );
           }
           // your average in effect at the mouse position (portfolio page only)
@@ -137,13 +206,17 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
           }
           if (avgPerChi !== null && avgPerChi > 0) {
             const avgLuong = avgPerChi * CHI_PER_CAY;
-            rows.push(`${dot(CHART_COLORS.avgCostLight)}${t('yourAvgCost')}: ${formatVnd(avgLuong, locale)}`);
+            rows.push(
+              `${dot(CHART_COLORS.avgCostLight)}${t('yourAvgCost')}: ${moneyHtml(formatVnd(avgLuong, locale))}`,
+            );
             for (const [market, key] of [
               [sellA, 'sellVsAvg'],
               [buyA, 'buyVsAvg'],
             ] as const) {
               const diff = market - avgLuong;
-              rows.push(`${t(key)}: ${formatSignedVnd(diff, locale)} (${formatPercent((diff / avgLuong) * 100, locale)})`);
+              rows.push(
+                `${t(key)}: ${moneyHtml(formatSignedVnd(diff, locale))} (${formatPercent((diff / avgLuong) * 100, locale)})`,
+              );
             }
           }
           return rows.join('<br/>');
@@ -156,13 +229,13 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
         axisLabel: { formatter: (v: number) => formatCompact(v, locale) },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
-      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+      dataZoom: CHART_DATA_ZOOM,
       series,
     };
-  }, [points, markers, locale, t, group, timeRange]);
+  }, [points, previousPoint, visiblePoints, markers, locale, t, group, timeRange]);
 
-  const sellExt = extremes(points, (p) => Number(p.sellPrice));
-  const buyExt = extremes(points, (p) => Number(p.buyPrice));
+  const sellExt = extremes(visiblePoints, (p) => Number(p.sellPrice));
+  const buyExt = extremes(visiblePoints, (p) => Number(p.buyPrice));
 
   return (
     <div className="space-y-2">
@@ -178,12 +251,16 @@ export function PriceChart({ points, markers = [], height = 320, group, timeRang
               <dt className="font-medium text-stone-700">{t(key)}</dt>
               <dd className="mt-0.5">
                 <span className="text-stone-500">{t('high')}: </span>
-                <span className="font-medium" style={{ color: EXTREME_COLORS.high }}>{formatVnd(ext.high.value, locale)}</span>
+                <span className="font-medium" style={{ color: EXTREME_COLORS.high }}>
+                  {renderMoney(formatVnd(ext.high.value, locale))}
+                </span>
                 <span className="text-stone-500"> · {formatDate(ext.high.t, locale)}</span>
               </dd>
               <dd>
                 <span className="text-stone-500">{t('low')}: </span>
-                <span className="font-medium" style={{ color: EXTREME_COLORS.low }}>{formatVnd(ext.low.value, locale)}</span>
+                <span className="font-medium" style={{ color: EXTREME_COLORS.low }}>
+                  {renderMoney(formatVnd(ext.low.value, locale))}
+                </span>
                 <span className="text-stone-500"> · {formatDate(ext.low.t, locale)}</span>
               </dd>
             </div>

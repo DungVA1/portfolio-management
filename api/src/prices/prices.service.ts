@@ -18,7 +18,7 @@ const LATEST_TTL_S = 60;
 const HISTORY_TTL_S = 300;
 
 const latestKey = (product: string) => `prices:latest:${product}`;
-const historyKey = (product: string, range: PriceRange) => `prices:history:${product}:${range}`;
+const historyKey = (product: string, range: PriceRange) => `prices:history:v2:${product}:${range}`;
 const lastSuccessKey = (product: string) => `collector:last-success:${product}`;
 
 type StoredLatest = { source: string; buyPrice: string; sellPrice: string; sourceUpdatedAt: string };
@@ -37,11 +37,14 @@ export type LatestPriceDto = {
   stale: boolean;
 };
 
+type HistoryPoint = { t: string; buyPrice: string; sellPrice: string };
+
 export type PriceHistoryDto = {
   productCode: string;
   range: PriceRange;
   granularity: Granularity;
-  points: { t: string; buyPrice: string; sellPrice: string }[];
+  points: HistoryPoint[];
+  previousPoint: HistoryPoint | null;
 };
 
 /**
@@ -91,17 +94,35 @@ export class PricesService {
   }
 
   async history(product: ProductCode, range: PriceRange, now = new Date()): Promise<PriceHistoryDto> {
-    const points = await this.cached(historyKey(product, range), HISTORY_TTL_S, async () => {
+    const history = await this.cached(historyKey(product, range), HISTORY_TTL_S, async () => {
       const from = rangeStart(range, now);
-      const rows = await this.prisma.goldPrice.findMany({
-        where: { productCode: product, ...(from ? { sourceUpdatedAt: { gte: from } } : {}) },
-        orderBy: { sourceUpdatedAt: 'asc' },
-        select: { buyPrice: true, sellPrice: true, sourceUpdatedAt: true },
-      });
+      const select = { buyPrice: true, sellPrice: true, sourceUpdatedAt: true } as const;
+      const [before, rows] = await Promise.all([
+        from
+          ? this.prisma.goldPrice.findFirst({
+              where: { productCode: product, sourceUpdatedAt: { lt: from } },
+              orderBy: { sourceUpdatedAt: 'desc' },
+              select,
+            })
+          : null,
+        this.prisma.goldPrice.findMany({
+          where: { productCode: product, ...(from ? { sourceUpdatedAt: { gte: from } } : {}) },
+          orderBy: { sourceUpdatedAt: 'asc' },
+          select,
+        }),
+      ]);
       const sampled = granularityFor(range) === 'daily' ? downsampleDaily(rows, (r) => r.sourceUpdatedAt) : rows;
-      return sampled.map((r) => ({ t: r.sourceUpdatedAt.toISOString(), buyPrice: money(r.buyPrice), sellPrice: money(r.sellPrice) }));
+      const toPoint = (r: (typeof rows)[number]): HistoryPoint => ({
+        t: r.sourceUpdatedAt.toISOString(),
+        buyPrice: money(r.buyPrice),
+        sellPrice: money(r.sellPrice),
+      });
+      return { points: sampled.map(toPoint), previousPoint: before ? toPoint(before) : null };
     });
-    return { productCode: product, range, granularity: granularityFor(range), points: points ?? [] };
+    return {
+      productCode: product, range, granularity: granularityFor(range),
+      points: history?.points ?? [], previousPoint: history?.previousPoint ?? null,
+    };
   }
 
   /** Price points from `from` (plus the last one before it) for portfolio timelines. */

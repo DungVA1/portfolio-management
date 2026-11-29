@@ -43,9 +43,9 @@ describe('TransactionForm', () => {
   it('does not let you pick a date in the future', async () => {
     const { user } = setup();
     await user.click(screen.getByLabelText('Date and time (Vietnam time)'));
-    expect(screen.getByRole('button', { name: 'Sunday, November 29, 2026' })).toBeDisabled();
+    expect(screen.getByTitle('2026-11-29')).toHaveClass('ant-picker-cell-disabled');
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Saturday, November 28, 2026' })).toBeEnabled();
+    expect(screen.getByTitle('2026-11-28')).not.toHaveClass('ant-picker-cell-disabled');
   });
 
   it('Vietnamese: dots group thousands and a comma marks decimals; the API gets plain numbers', async () => {
@@ -64,18 +64,16 @@ describe('TransactionForm', () => {
     const { onSubmit, user } = setup();
     await user.click(screen.getByLabelText('Sell'));
     await user.type(screen.getByLabelText('Quantity'), '2.5');
-    await user.selectOptions(screen.getByLabelText('Unit'), 'CHI');
     await user.type(screen.getByLabelText('Price (VND)'), '136,000,000');
-    await user.selectOptions(screen.getByLabelText('Price per'), 'CAY');
     await user.click(screen.getByLabelText('Date and time (Vietnam time)'));
-    await user.click(screen.getByRole('button', { name: 'Friday, November 27, 2026' }));
-    await user.selectOptions(screen.getByLabelText('Hour'), '16');
-    await user.selectOptions(screen.getByLabelText('Minute'), '37');
-    await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByLabelText('Date and time (Vietnam time)')).toHaveTextContent('Nov 27, 2026, 4:37 PM');
+    await user.click(screen.getByTitle('2026-11-27'));
+    await user.click(screen.getByRole('option', { name: '16 hours' }));
+    await user.click(screen.getByRole('option', { name: '37 minutes' }));
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    expect(screen.getByLabelText('Date and time (Vietnam time)')).toHaveValue('Nov 27, 2026 4:37 PM');
     await user.type(screen.getByLabelText('Note (optional)'), '  at the shop  ');
 
-    expect(screen.getByText('Estimated total: 34,000,000 VND')).toBeInTheDocument();
+    expect(screen.getByText('Estimated total:')).toHaveTextContent('Estimated total: 34,000,000 VND');
     await user.click(screen.getByRole('button', { name: 'Add transaction' }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

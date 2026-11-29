@@ -81,3 +81,20 @@ export function utcIsoToVnLocal(iso: string | Date): string {
   const date = typeof iso === 'string' ? new Date(iso) : iso;
   return new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 16);
 }
+
+/** Currency codes outside Intl's ISO format still have a readable fallback. */
+export function formatMoney(value: Numeric, currency: string, locale: string): string {
+  let digits = 2;
+  try {
+    digits =
+      new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2;
+  } catch {
+    /* Custom currency code. */
+  }
+  return `${new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: digits }).format(toNumber(value))} ${currency}`;
+}
+
+export function formatCoinQuantity(value: Numeric, locale: string): string {
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 12 }).format(toNumber(value));
+}

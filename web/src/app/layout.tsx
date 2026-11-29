@@ -1,3 +1,4 @@
+import { AntdRegistry } from '@ant-design/nextjs-registry';
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -19,10 +20,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale}>
       <body>
         <NextIntlClientProvider>
-          <Providers>
-            <Header />
-            <main className="mx-auto w-full max-w-5xl px-4 py-6">{children}</main>
-          </Providers>
+          <AntdRegistry>
+            <Providers>
+              <Header />
+              <main className="page-shell py-6">{children}</main>
+            </Providers>
+          </AntdRegistry>
         </NextIntlClientProvider>
       </body>
     </html>

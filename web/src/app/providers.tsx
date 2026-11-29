@@ -2,6 +2,7 @@
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { DesignProvider } from '@/components/design-provider';
 import { EntitlementErrorDialog } from '@/components/entitlement-error-dialog';
 import { isApiError, isEntitlementError } from '@/lib/api/errors';
 import { AuthProvider } from '@/lib/auth/auth-context';
@@ -32,11 +33,13 @@ export function makeQueryClient(): QueryClient {
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        {children}
-        <EntitlementErrorDialog />
-      </AuthProvider>
-    </QueryClientProvider>
+    <DesignProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          {children}
+          <EntitlementErrorDialog />
+        </AuthProvider>
+      </QueryClientProvider>
+    </DesignProvider>
   );
 }

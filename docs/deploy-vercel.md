@@ -35,7 +35,10 @@ GitHub Actions (.github/workflows/collect-prices.yml) ──fetch──> BTMC
   invalidates caches; it does not fetch BTMC for payload submissions. This avoids the observed
   `UND_ERR_CONNECT_TIMEOUT` from Vercel to BTMC. Runner access still needs a successful live run.
 - **Migrations** run at the end of production builds only (`scripts/migrate-on-vercel-production.sh`),
-  through Neon's unpooled connection. Preview deployments never migrate.
+  through Neon's unpooled connection. The initial database seed then creates missing plans and
+  the initial ADMIN/PRO account. Reruns preserve changed passwords and plan configuration. See
+  [initial account details](../api/docs/plan-settings.md#initial-database-seed) and change the
+  bootstrap password in Account settings after initialization. Preview deployments never migrate or seed.
 - Local development and Docker are unchanged (`COLLECTOR_MODE=worker` is the default).
 
 ## Environment variables

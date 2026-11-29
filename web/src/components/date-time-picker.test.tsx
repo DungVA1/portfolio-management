@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -29,21 +29,29 @@ describe('DateTimePicker', () => {
   it('shows the value like the other fields and opens a calendar on click', async () => {
     const user = setup();
     const field = screen.getByLabelText('When');
-    expect(field).toHaveTextContent('Nov 20, 2026, 9:15 AM');
-    expect(field).toHaveAttribute('aria-expanded', 'false');
+    expect(field).toHaveValue('Nov 20, 2026 9:15 AM');
+    expect(document.querySelector('.ant-picker-dropdown')).toBeNull();
     await user.click(field);
-    expect(field).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('dialog', { name: 'Choose date and time' })).toHaveTextContent('November 2026');
-    expect(screen.getByRole('button', { name: 'Friday, November 20, 2026' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(document.querySelector('.ant-picker-dropdown')).toBeVisible());
+    expect(document.querySelector('.ant-picker-header')).toHaveTextContent('Nov2026');
+    expect(screen.getByTitle('2026-11-20')).toHaveClass('ant-picker-cell-selected');
   });
 
   it('picks a day and a time, keeping the other part', async () => {
     const user = setup();
     await user.click(screen.getByLabelText('When'));
-    await user.click(screen.getByRole('button', { name: 'Tuesday, November 3, 2026' }));
-    expect(screen.getByTestId('value')).toHaveTextContent('2026-11-03T09:15');
-    await user.selectOptions(screen.getByLabelText('Hour'), '21');
-    await user.selectOptions(screen.getByLabelText('Minute'), '5');
+    await user.click(screen.getByTitle('2026-11-03'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Select an hour' })).getByRole('option', {
+        name: '21 hours',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Select a minute' })).getByRole('option', {
+        name: '5 minutes',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'OK' }));
     expect(screen.getByTestId('value')).toHaveTextContent('2026-11-03T21:05');
   });
 
@@ -51,49 +59,59 @@ describe('DateTimePicker', () => {
     const user = setup();
     await user.click(screen.getByLabelText('When'));
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('October 2026');
-    await user.click(screen.getByRole('button', { name: 'Thursday, October 15, 2026' }));
+    expect(document.querySelector('.ant-picker-header')).toHaveTextContent('Oct2026');
+    await user.click(screen.getByTitle('2026-10-15'));
+    await user.click(screen.getByRole('button', { name: 'OK' }));
     expect(screen.getByTestId('value')).toHaveTextContent('2026-10-15T09:15');
   });
 
   it('never allows a future time: future days, later hours today and the next month are disabled', async () => {
     const user = setup('2026-11-28T08:00');
     await user.click(screen.getByLabelText('When'));
-    expect(screen.getByRole('button', { name: 'Sunday, November 29, 2026' })).toBeDisabled();
+    expect(screen.getByTitle('2026-11-29')).toHaveClass('ant-picker-cell-disabled');
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
-    const hour = within(screen.getByLabelText('Hour'));
-    expect(hour.getByRole('option', { name: '11' })).toBeDisabled(); // hour 11 is after 10:30 today
-    expect(hour.getByRole('option', { name: '10' })).toBeEnabled();
+    const hour = within(screen.getByRole('listbox', { name: 'Select an hour' }));
+    expect(hour.getByRole('option', { name: '11 hours' })).toHaveAttribute('aria-disabled', 'true'); // hour 11 is after 10:30 today
+    expect(hour.getByRole('option', { name: '10 hours' })).toHaveAttribute('aria-disabled', 'false');
   });
 
-  it('clamps to now when a chosen combination would be in the future', async () => {
+  it('prevents future time combinations when choosing today', async () => {
     const user = setup('2026-11-20T22:00');
     await user.click(screen.getByLabelText('When'));
-    await user.click(screen.getByRole('button', { name: 'Saturday, November 28, 2026' })); // today at 22:00 -> future
+    await user.click(screen.getByTitle('2026-11-28'));
+    expect(screen.getByRole('option', { name: '22 hours' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('option', { name: '10 hours' }));
+    await user.click(screen.getByRole('option', { name: '30 minutes' }));
+    await user.click(screen.getByRole('button', { name: 'OK' }));
     expect(screen.getByTestId('value')).toHaveTextContent('2026-11-28T10:30');
   });
 
-  it('"Now" sets the current Vietnam time; Done, Escape and outside clicks close it', async () => {
+  it('"Now" sets the current Vietnam time; OK, Escape and outside clicks close it', async () => {
     const user = setup();
     await user.click(screen.getByLabelText('When'));
     await user.click(screen.getByRole('button', { name: 'Now' }));
     expect(screen.getByTestId('value')).toHaveTextContent('2026-11-28T10:30');
-    await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)')).toBeNull(),
+    );
 
     await user.click(screen.getByLabelText('When'));
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)')).toBeNull(),
+    );
 
     await user.click(screen.getByLabelText('When'));
     await user.click(screen.getByRole('button', { name: 'outside' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)')).toBeNull(),
+    );
   });
 
   it('is translated in Vietnamese', async () => {
     const user = setup(undefined, 'vi');
     await user.click(screen.getByLabelText('When'));
-    expect(screen.getByRole('dialog', { name: 'Chọn ngày và giờ' })).toBeInTheDocument();
+    expect(screen.getByLabelText('When')).toHaveAttribute('placeholder', 'Chọn ngày và giờ');
     expect(screen.getByRole('button', { name: 'Bây giờ' })).toBeInTheDocument();
   });
 });

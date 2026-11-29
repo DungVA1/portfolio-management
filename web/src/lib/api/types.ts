@@ -26,14 +26,27 @@ export type PriceHistory = {
   range: PriceRange;
   granularity: 'raw' | 'daily';
   points: PricePoint[];
+  previousPoint?: PricePoint | null;
 };
 
 export type PlanSummary = { code: string; name: string };
-export type AvailablePlan = PlanSummary & { maxPortfolios: number | null; maxTransactionsPerPortfolio: number | null };
-export type User = { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; plan?: PlanSummary; createdAt: string };
+export type AvailablePlan = PlanSummary & {
+  maxPortfolios: number | null;
+  maxTransactionsPerPortfolio: number | null;
+};
+export type User = {
+  id: string;
+  email: string;
+  name: string | null;
+  type: 'USER' | 'ADMIN';
+  plan?: PlanSummary;
+  createdAt: string;
+};
 export type AuthResponse = { accessToken: string; expiresIn: number; user: User };
 
 export type FeatureKey =
+  | 'portfolio.crypto'
+  | 'portfolio.banking'
   | 'account.plans'
   | 'portfolio.max_count'
   | 'portfolio.max_transactions'
@@ -55,10 +68,12 @@ export type Me = User & { entitlements: Entitlements };
 
 export type TxType = 'BUY' | 'SELL';
 
+export type AssetType = 'GOLD' | 'CRYPTO' | 'BANKING';
+
 export type Portfolio = {
   id: string;
   name: string;
-  assetType: 'GOLD';
+  assetType: AssetType;
   createdAt: string;
   transactionCount: number;
 };
@@ -136,6 +151,7 @@ export type Timeline = {
   points: TimelinePoint[];
   markers: TimelineMarker[];
   prices: PricePoint[];
+  previousPrice?: PricePoint | null;
 };
 
 export type TotalSummary = {
@@ -148,4 +164,68 @@ export type TotalSummary = {
   unrealisedPnlAtSellPrice: string | null;
   unrealisedPnlAtBuyPrice: string | null;
   portfolios: PortfolioSummary[];
+};
+
+export type Bank = { code: string; name: string };
+export type DepositInput = {
+  label: string;
+  bankCode: string;
+  bankName?: string;
+  currency: string;
+  principal: string;
+  annualRate: string;
+  depositDate: string;
+  termValue: number;
+  termUnit: 'MONTHS' | 'DAYS';
+  maturityDate?: string;
+};
+export type Deposit = DepositInput & {
+  id: string;
+  portfolioId: string;
+  bankName: string;
+  maturityDate: string;
+  createdAt: string;
+  days: number;
+  projectedInterest: string;
+  maturityAmount: string;
+};
+export type CryptoTradeInput = {
+  coinKey: string;
+  symbol: string;
+  type: TxType;
+  quantity: string;
+  price: string;
+  fee: string;
+  occurredAt: string;
+};
+export type CryptoTrade = CryptoTradeInput & { id: string; portfolioId: string; createdAt: string };
+export type CryptoQuote = { id: string; coinKey: string; price: string; observedAt: string };
+export type CryptoCoin = {
+  coinKey: string;
+  symbol: string;
+  quantity: string;
+  costBasis: string;
+  averageCost: string;
+  realisedPnl: string;
+  quote: CryptoQuote | null;
+  value: string | null;
+  unrealisedPnl: string | null;
+};
+export type CryptoView = {
+  currency: string;
+  coins: CryptoCoin[];
+  trades: CryptoTrade[];
+  quotes: CryptoQuote[];
+  totalValue: string | null;
+  series: { coinKey: string; symbol: string; points: CryptoHistoryPoint[] }[];
+};
+
+export type CryptoHistoryPoint = {
+  t: string;
+  value: string | null;
+  quantity: string;
+  costBasis: string;
+  averageCost: string | null;
+  marketPrice: string | null;
+  marketObservedAt: string | null;
 };

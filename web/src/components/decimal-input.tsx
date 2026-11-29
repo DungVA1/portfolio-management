@@ -1,5 +1,7 @@
 'use client';
 
+import { TextInput } from './ui';
+
 import { useLocale } from 'next-intl';
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type Ref } from 'react';
 import { intlLocale } from '@/lib/format';
@@ -28,6 +30,11 @@ export function formatDecimalInput(value: string, { group, decimal }: Separators
   const [int = '', frac] = value.split('.');
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
   return frac === undefined ? grouped : `${grouped}${decimal}${frac}`;
+}
+
+/** Remove storage padding using strings so quantities never pass through floating-point numbers. */
+function storedDecimalDisplay(value: string): string {
+  return /^\d+\.\d+$/.test(value) ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 }
 
 /** Characters that carry meaning (digits and the decimal separator): used to keep the caret in place. */
@@ -62,21 +69,26 @@ export function DecimalInput({ value, onChange, ref, ...inputProps }: Props) {
 
   // Text shown in the box. Re-derived when the value is changed from outside (market price, reset)
   // or the language changes; kept as typed when it already means the same value.
-  const [text, setText] = useState(() => formatDecimalInput(value, seps));
+  const [text, setText] = useState(() => formatDecimalInput(storedDecimalDisplay(value), seps));
   const [shown, setShown] = useState({ value, locale });
   if (shown.value !== value || shown.locale !== locale) {
     setShown({ value, locale });
-    setText(shown.locale === locale && parseDecimalInput(text, seps) === value ? text : formatDecimalInput(value, seps));
+    setText(
+      shown.locale === locale && parseDecimalInput(text, seps) === value
+        ? text
+        : formatDecimalInput(storedDecimalDisplay(value), seps),
+    );
   }
 
   useLayoutEffect(() => {
     const el = inputRef.current;
-    if (el && pendingCaret.current !== null && document.activeElement === el) el.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    if (el && pendingCaret.current !== null && document.activeElement === el)
+      el.setSelectionRange(pendingCaret.current, pendingCaret.current);
     pendingCaret.current = null;
   });
 
   return (
-    <input
+    <TextInput
       {...inputProps}
       ref={(el) => {
         inputRef.current = el;
@@ -92,7 +104,8 @@ export function DecimalInput({ value, onChange, ref, ...inputProps }: Props) {
         const significantBefore = [...raw.slice(0, caret)].filter((ch) => isSignificant(ch, seps)).length;
         const next = parseDecimalInput(raw, seps);
         const display = CANONICAL.test(next) ? formatDecimalInput(next, seps) : raw;
-        pendingCaret.current = display === raw ? caret : caretAfterSignificant(display, significantBefore, seps);
+        pendingCaret.current =
+          display === raw ? caret : caretAfterSignificant(display, significantBefore, seps);
         setText(display);
         setShown({ value: next, locale });
         onChange(next);

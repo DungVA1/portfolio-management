@@ -12,7 +12,10 @@ Conventions:
 - Times are ISO 8601 UTC strings. Display them in `Asia/Ho_Chi_Minh`.
 - Authenticated endpoints need `Authorization: Bearer <accessToken>`.
 - The refresh token is an `httpOnly` cookie named `refresh_token`, path `/api/v1/auth`. Browser calls
-  to `/auth/*` must use `credentials: 'include'`.
+  to `/auth/*` must use `credentials: 'include'`. The web app sends cookie-authenticated
+  operations through its same-origin `/api/v1/auth/*` proxy to `INTERNAL_API_URL`, so the
+  refresh cookie survives reloads even when the API is on another site. Bearer-only API
+  calls can still use the API's public origin.
 
 ## Errors
 
@@ -77,6 +80,7 @@ of each day (Vietnam time). `Cache-Control: public, max-age=300`.
 }
 ```
 `granularity` is `raw` or `daily`. Points are sorted by `t` ascending.
+The response also includes `previousPoint` (same shape as a point, or `null`): the last actual quote before the requested window. Charts use it to draw the entering line clipped at the boundary; it is excluded from the in-range `points` and high/low statistics. For `all`, it is `null`. Portfolio timelines forward it as `previousPrice`.
 
 ## Scheduled price ingestion
 
@@ -270,3 +274,76 @@ type TotalSummary = {
   portfolios: PortfolioSummary[];
 };
 ```
+
+## Multi-asset portfolios
+
+`Portfolio.assetType` is `GOLD | CRYPTO | BANKING`; `transactionCount` counts gold
+transactions, crypto trades or deposits. `POST /portfolios` accepts all three types.
+`PATCH /portfolios/:id` accepts `{ "name": "New name" }`. Asset type is immutable.
+`DELETE /portfolios/:id` returns 204 and cascades all records. All operations are
+restricted to the authenticated owner. Shared portfolio/record limits come from Plan.
+
+Gold summary/timeline/transaction routes apply only to GOLD. `/summary` aggregates
+only gold values; `portfolioCount` counts every type and `goldPortfolioCount` counts
+gold portfolios. The UI labels this aggregate accordingly.
+
+### Banking (`portfolio.banking` feature)
+
+- `GET /banks`: active DB catalogue `{code,name}[]`, including OTHER.
+- `GET /portfolios/:id/deposits`: `BankDeposit[]` with projected fields.
+- `POST /portfolios/:id/deposits`: create.
+- `PUT /portfolios/:id/deposits/:recordId`: replace all input fields.
+- `DELETE /portfolios/:id/deposits/:recordId`: 204.
+
+Input: `{label, bankCode, bankName?, currency?, principal, annualRate, depositDate,
+termValue, termUnit, maturityDate?}`. Decimal amounts are strings, max 4 fractional
+places and 14 integer digits. `annualRate` is required, 0–100 inclusive. Currency
+defaults to VND; custom codes are 3–10 uppercase letters (send the actual code, not
+OTHER). OTHER bank requires bankName; other names are snapshotted from the catalogue.
+Dates are real YYYY-MM-DD calendar dates (1990–2200). Positive integer termValue,
+MONTHS (max1200) or DAYS (max36500). Default maturity adds calendar months (clamped)
+or days; override allowed, strictly after deposit date. No holiday adjustment.
+
+Output adds id, portfolioId, bankName, createdAt, days, projectedInterest and
+maturityAmount. Simple gross projection = principal × annualRate / 100 × actual
+elapsed days / 365; maturityAmount = principal + interest. Values are rounded once
+to the currency's display precision (2 decimals for custom currencies). No FX,
+compounding, tax, fees or early-withdrawal rules. Formula reference:
+[Vietcombank interest calculator](https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-Tien-ich/KHCN---Lai-suat).
+Treat it as a projection; the bank contract controls the actual payout.
+
+### Crypto (`portfolio.crypto` feature)
+
+- `GET /portfolios/:id/crypto`: `{currency:"VND", trades, quotes, coins, series, totalValue}`.
+
+  Each coin's `series.points` contains `{t, quantity, costBasis, averageCost, marketPrice, marketObservedAt, value}`.
+  Decimal amounts are strings; `averageCost` is null when nothing is held. `marketPrice` and
+  `marketObservedAt` are null before the first saved quote. `value` is the quantity held at `t`
+  multiplied by the latest market quote recorded at or before `t`, or null without a quote;
+  zero holdings have value `"0"`. Snapshots include both trade and quote events, plus now.
+  Weighted average buy cost includes buy fees; partial sales keep the remaining average cost.
+  Market quotes are entered manually. Execution prices are separate and never fill missing quotes.
+- `POST /portfolios/:id/crypto/trades`: create.
+- `PUT /portfolios/:id/crypto/trades/:recordId`: replace all input fields.
+- `DELETE /portfolios/:id/crypto/trades/:recordId`: 204; rejects invalid remaining ledger.
+- `POST /portfolios/:id/crypto/quotes`: create/update a snapshot at the same coin/time.
+- `DELETE /portfolios/:id/crypto/quotes/:recordId`: 204.
+
+Trade input: `{coinKey,symbol,type,quantity,price,fee?,occurredAt}`. coinKey is a stable
+lowercase identifier (max100, letters/digits plus `:._/-`), symbol uppercase max15;
+use network/contract identity for ambiguous symbols. Same coinKey must use a
+consistent symbol. BUY/SELL, quantity positive max12 fractional places, VND price
+per coin positive max8 places, total VND fee nonnegative max4 places (default0).
+Amounts max14 integer digits. occurredAt is required RFC3339, 1990 through now.
+Quotes: `{coinKey,price,observedAt}` with same price precision and timestamp range.
+Record a trade before a quote. There is no automatic market price source.
+
+Each coin returns quantity, costBasis, averageCost, realisedPnl, latest quote,
+value and unrealisedPnl. Weighted average includes VND buy fees in costs and
+subtracts sell fees from proceeds. Backdated changes replay under a portfolio lock;
+no overselling. Decimal strings throughout. Current value requires a manual quote
+unless holding is zero. totalValue is null if any positive holding lacks a quote.
+Series contain snapshots per coin with the fields described above; values use only quotes known at
+that time, carrying forward between updates, null before the first quote. Quote
+snapshots do not consume plan transaction slots. Latest manual prices can be old;
+their timestamps are always returned. Portfolio creation checks type entitlements.

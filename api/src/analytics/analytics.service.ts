@@ -26,6 +26,7 @@ export type TimelineDto = {
   points: TimelinePoint[];
   markers: TimelineMarker[];
   prices: { t: string; buyPrice: string; sellPrice: string }[];
+  previousPrice: { t: string; buyPrice: string; sellPrice: string } | null;
 };
 
 type PortfolioWithTx = Awaited<ReturnType<AnalyticsService['loadPortfolios']>>[number];
@@ -44,15 +45,25 @@ export class AnalyticsService {
     return this.summarise(portfolio, await this.prices.currentPrice(PRODUCT));
   }
 
-  async timeline(userId: string, portfolioId: string, range: PriceRange, now = new Date()): Promise<TimelineDto> {
+  async timeline(
+    userId: string,
+    portfolioId: string,
+    range: PriceRange,
+    now = new Date(),
+  ): Promise<TimelineDto> {
     const [portfolio] = await this.loadPortfolios(userId, portfolioId);
     if (!portfolio) throw notFound('Portfolio');
     const from = rangeStart(range, now);
     const granularity = granularityFor(range);
     const pricePoints = await this.prices.pointsForTimeline(PRODUCT, from);
-    const { points, markers } = buildTimeline(portfolio.transactions.map(toLedger), pricePoints, from, granularity);
+    const { points, markers } = buildTimeline(
+      portfolio.transactions.map(toLedger),
+      pricePoints,
+      from,
+      granularity,
+    );
     const history = await this.prices.history(PRODUCT, range, now);
-    return { portfolioId, range, granularity, points, markers, prices: history.points };
+    return { portfolioId, range, granularity, points, markers, prices: history.points, previousPrice: history.previousPoint };
   }
 
   async total(userId: string) {
@@ -72,7 +83,8 @@ export class AnalyticsService {
       if (buy && raw.valueAtBuyPrice) buy = buy.plus(raw.valueAtBuyPrice);
     }
     return {
-      portfolioCount: portfolios.length,
+      portfolioCount: await this.prisma.portfolio.count({ where: { userId } }),
+      goldPortfolioCount: portfolios.length,
       valueAtSellPrice: sell ? money(sell) : null,
       valueAtBuyPrice: buy ? money(buy) : null,
       spreadValue: sell && buy ? money(sell.minus(buy)) : null,
@@ -89,7 +101,7 @@ export class AnalyticsService {
     return {
       portfolioId: p.id,
       name: p.name,
-      assetType: p.assetType,
+      assetType: 'GOLD',
       productCode: PRODUCT,
       transactionCount: p.transactions.length,
       ...valuePosition(position, price),
@@ -98,10 +110,9 @@ export class AnalyticsService {
 
   private loadPortfolios(userId: string, portfolioId?: string) {
     return this.prisma.portfolio.findMany({
-      where: { userId, ...(portfolioId ? { id: portfolioId } : {}) },
+      where: { userId, assetType: 'GOLD', ...(portfolioId ? { id: portfolioId } : {}) },
       orderBy: { createdAt: 'asc' },
       include: { transactions: true },
     });
   }
 }
-

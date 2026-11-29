@@ -19,18 +19,25 @@ const latest: LatestPrice = {
 };
 
 describe('PriceSummary', () => {
-  it('shows sell, buy and spread per luong and per chi', () => {
+  it('emphasizes sell and buy per luong with secondary spread and info buttons', () => {
     renderWithIntl(<PriceSummary latest={latest} />);
-    expect(screen.getByText('136,000,000 VND')).toBeInTheDocument();
-    expect(screen.getByText('129,500,000 VND')).toBeInTheDocument();
-    expect(screen.getByText('6,500,000 VND')).toBeInTheDocument();
-    expect(screen.getByText(/13,600,000 VND per chi/)).toBeInTheDocument();
-    expect(screen.getByText(/650,000 VND per chi/)).toBeInTheDocument();
+    expect(screen.getByText('136,000,000').parentElement).toHaveTextContent('136,000,000 VND');
+    expect(screen.getByText('129,500,000').parentElement).toHaveTextContent('129,500,000 VND');
+    expect(screen.getByText('6,500,000').parentElement).toHaveTextContent('6,500,000 VND');
+    expect(screen.getAllByText('per luong')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'About sell price' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'About buy price' })).toBeInTheDocument();
+    expect(screen.queryByText(/VND per chi/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/what you pay/)).not.toBeInTheDocument();
   });
 
   it('shows the update time in Vietnam time', () => {
     renderWithIntl(<PriceSummary latest={latest} />);
     expect(screen.getByText(/Updated .*4:37/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Price update details' })).toBeInTheDocument();
+    expect(screen.queryByText(/Last checked/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Data source:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prices are informational only/)).not.toBeInTheDocument();
   });
 
   it('has no stale warning for a fresh price', () => {
@@ -45,7 +52,7 @@ describe('PriceSummary', () => {
 
   it('formats for Vietnamese', () => {
     renderWithIntl(<PriceSummary latest={latest} />, 'vi');
-    expect(screen.getByText('136.000.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('136.000.000').parentElement).toHaveTextContent('136.000.000 đ');
     expect(screen.getByText(/Cập nhật .*16:37/)).toBeInTheDocument();
   });
 });

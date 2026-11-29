@@ -28,9 +28,11 @@ describe('public API (health, prices, rate limit)', () => {
     const h30 = await t.http().get('/api/v1/prices/history?range=30d').expect(200);
     expect(h30.headers['cache-control']).toBe('public, max-age=300');
     expect(h30.body.points).toHaveLength(1);
+    expect(h30.body.previousPoint).toMatchObject({ t: '2026-01-10T03:00:00.000Z', buyPrice: '120000000' });
     const all = await t.http().get('/api/v1/prices/history?range=all').expect(200);
     expect(all.body).toMatchObject({ granularity: 'daily' });
     expect(all.body.points).toHaveLength(2);
+    expect(all.body.previousPoint).toBeNull();
   });
 
   it('rejects unknown query values', async () => {

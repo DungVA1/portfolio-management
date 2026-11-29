@@ -1,7 +1,15 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { clientEnv } from '@/env';
 import type { User } from '@/lib/api/types';
 import { AuthClient, type AuthStatus } from './auth-client';
@@ -22,7 +30,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const SERVER_SNAPSHOT = { status: 'loading', user: null } as const;
 
 export function AuthProvider({ children, client: injected }: { children: ReactNode; client?: AuthClient }) {
-  const [client] = useState(() => injected ?? new AuthClient(clientEnv.NEXT_PUBLIC_API_URL));
+  // Keep refresh cookies first-party even when public API requests go to another site.
+  const [client] = useState(() => injected ?? new AuthClient(clientEnv.NEXT_PUBLIC_API_URL, ''));
   const queryClient = useQueryClient();
   const snapshot = useSyncExternalStore(client.subscribe, client.getSnapshot, () => SERVER_SNAPSHOT);
 

@@ -141,3 +141,14 @@ export function loadEnv(source?: Record<string, string | undefined>): Env {
   }
   return result.env;
 }
+
+/** Database initialization needs only DATABASE_URL, before the rest of the API is configured. */
+export function loadDatabaseEnv(source?: Record<string, string | undefined>): Pick<Env, 'DATABASE_URL'> {
+  if (!source && existsSync('.env')) loadDotEnv({ path: '.env', quiet: true });
+  const result = z.object({ DATABASE_URL: envSchema.shape.DATABASE_URL }).safeParse(source ?? process.env);
+  if (!result.success) {
+    console.error(formatEnvErrors(['DATABASE_URL: must be a valid postgres:// or postgresql:// URL']));
+    process.exit(1);
+  }
+  return result.data;
+}

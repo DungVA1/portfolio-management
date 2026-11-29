@@ -5,7 +5,12 @@ type Key = 'quantityDetail' | 'heldDetail';
 type Translate = (key: Key, values: { chi: string; cay: string; gram: string }) => string;
 
 /** "Quantity: 2 chi (0.2 cây · 7.5 g)" (or "Held: ..." with key 'heldDetail') for chart tooltips. */
-export function quantityText(quantityChi: string | number, locale: string, t: Translate, key: Key = 'quantityDetail'): string {
+export function quantityText(
+  quantityChi: string | number,
+  locale: string,
+  t: Translate,
+  key: Key = 'quantityDetail',
+): string {
   const chi = Number(quantityChi);
   return t(key, {
     chi: formatQuantity(chi, locale),

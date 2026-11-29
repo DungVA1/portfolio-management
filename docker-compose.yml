@@ -85,7 +85,7 @@ services:
       context: ./api
       dockerfile: Dockerfile
     image: portfolios-api:local
-    command: ["npx", "prisma", "migrate", "deploy"]
+    command: ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-portfolios}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-portfolios}?schema=public
     depends_on:

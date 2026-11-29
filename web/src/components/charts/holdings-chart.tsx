@@ -1,10 +1,20 @@
 'use client';
+import { moneyHtml } from '@/lib/money-text';
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useRef } from 'react';
 import type { TimelineMarker } from '@/lib/api/types';
 import { formatDateTime, formatPercent, formatQuantity, formatSignedVnd, formatVnd } from '@/lib/format';
-import { axisPointerFor, gridFor, CHART_COLORS, LINE_POINTS, timeAxis, type SyncProps } from './chart-theme';
+import {
+  axisPointerFor,
+  gridFor,
+  CHART_DATA_ZOOM,
+  CHART_LEGEND,
+  CHART_COLORS,
+  LINE_POINTS,
+  timeAxis,
+  type SyncProps,
+} from './chart-theme';
 import { EChart, type EChartsCoreOption } from './echart';
 import { diffVsAverage } from './avg-cost';
 import { holdingSeries } from './holdings';
@@ -15,7 +25,12 @@ import { quantityText } from './quantity-text';
  * Gold held (chi) over time, changing at each buy and sell. Hovering a transaction shows its price
  * compared with the average cost at that time.
  */
-export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncProps & { markers: TimelineMarker[]; height?: number }) {
+export function HoldingsChart({
+  markers,
+  height = 240,
+  group,
+  timeRange,
+}: SyncProps & { markers: TimelineMarker[]; height?: number }) {
   const t = useTranslations('chart');
   const tTx = useTranslations('tx');
   const locale = useLocale();
@@ -38,7 +53,7 @@ export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncP
     return {
       animation: false,
       grid: gridFor(group),
-      legend: { top: 0 },
+      legend: CHART_LEGEND,
       tooltip: {
         trigger: 'axis',
         axisPointer: axisPointerFor(group),
@@ -52,7 +67,10 @@ export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncP
           const m = a.marker;
           if (!m) {
             // start or end of the range: just the amount held
-            return [formatDateTime(new Date(a.t), locale), quantityText(a.holdingChi, locale, t, 'heldDetail')].join('<br/>');
+            return [
+              formatDateTime(new Date(a.t), locale),
+              quantityText(a.holdingChi, locale, t, 'heldDetail'),
+            ].join('<br/>');
           }
           const sign = m.type === 'BUY' ? '+' : '-';
           const { diff, pct } = diffVsAverage(m);
@@ -60,9 +78,9 @@ export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncP
             formatDateTime(m.t, locale),
             `<b>${tTx(m.type)}</b> ${sign}${formatQuantity(m.quantityChi, locale)} ${t('chi')}`,
             quantityText(m.holdingChi, locale, t, 'heldDetail'),
-            `${t('txPrice')}: ${formatVnd(m.pricePerChi, locale)} / ${t('chi')}`,
-            `${t('avgCost')}: ${formatVnd(m.avgCostPerChi, locale)} / ${t('chi')}`,
-            `${t('vsAverage')}: ${formatSignedVnd(diff, locale)}${pct === null ? '' : ` (${formatPercent(pct, locale)})`}`,
+            `${t('txPrice')}: ${moneyHtml(formatVnd(m.pricePerChi, locale))} / ${t('chi')}`,
+            `${t('avgCost')}: ${moneyHtml(formatVnd(m.avgCostPerChi, locale))} / ${t('chi')}`,
+            `${t('vsAverage')}: ${moneyHtml(formatSignedVnd(diff, locale))}${pct === null ? '' : ` (${formatPercent(pct, locale)})`}`,
           ].join('<br/>');
         },
       },
@@ -75,7 +93,7 @@ export function HoldingsChart({ markers, height = 240, group, timeRange }: SyncP
         axisLabel: { formatter: (v: number) => formatQuantity(v, locale) },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
-      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+      dataZoom: CHART_DATA_ZOOM,
       series: [
         {
           name: t('held'),

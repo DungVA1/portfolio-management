@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Redis } from 'ioredis';
 import { AnalyticsModule } from './analytics/analytics.module.js';
+import { AssetsModule } from './assets/assets.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
 import { CollectorHttpModule } from './collector/collector-http.module.js';
@@ -38,8 +39,18 @@ export class AppModule {
           inject: [ENV, REDIS],
           useFactory: (e: Env, redis: Redis) => ({
             throttlers: [
-              { name: THROTTLE_PUBLIC, ttl: e.THROTTLE_PUBLIC_TTL_SECONDS * 1000, limit: e.THROTTLE_PUBLIC_LIMIT, skipIf: isAuthRateLimited },
-              { name: THROTTLE_AUTH, ttl: e.THROTTLE_AUTH_TTL_SECONDS * 1000, limit: e.THROTTLE_AUTH_LIMIT, skipIf: (ctx) => !isAuthRateLimited(ctx) },
+              {
+                name: THROTTLE_PUBLIC,
+                ttl: e.THROTTLE_PUBLIC_TTL_SECONDS * 1000,
+                limit: e.THROTTLE_PUBLIC_LIMIT,
+                skipIf: isAuthRateLimited,
+              },
+              {
+                name: THROTTLE_AUTH,
+                ttl: e.THROTTLE_AUTH_TTL_SECONDS * 1000,
+                limit: e.THROTTLE_AUTH_LIMIT,
+                skipIf: (ctx) => !isAuthRateLimited(ctx),
+              },
             ],
             storage: new RedisThrottlerStorage(redis),
           }),
@@ -49,9 +60,12 @@ export class AppModule {
         PricesModule,
         AuthModule,
         PortfoliosModule,
+        AssetsModule,
         TransactionsModule,
         AnalyticsModule,
-        ...(options.collector === false ? [] : [env.COLLECTOR_MODE === 'http' ? CollectorHttpModule : CollectorModule]),
+        ...(options.collector === false
+          ? []
+          : [env.COLLECTOR_MODE === 'http' ? CollectorHttpModule : CollectorModule]),
       ],
       // order matters: rate limit, then authentication, then feature access
       providers: [

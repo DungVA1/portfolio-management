@@ -29,7 +29,11 @@ function useAuthedQueryEnabled(): boolean {
 
 export function useMe() {
   const { client } = useAuth();
-  return useQuery({ queryKey: queryKeys.me, queryFn: () => client.request<Me>('/auth/me'), enabled: useAuthedQueryEnabled() });
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: () => client.request<Me>('/auth/me'),
+    enabled: useAuthedQueryEnabled(),
+  });
 }
 
 export function useTotalSummary() {
@@ -86,6 +90,7 @@ export function useTransactionMutations(portfolioId: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId] }),
       queryClient.invalidateQueries({ queryKey: queryKeys.summary }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.portfolios }),
     ]);
   };
 
@@ -100,14 +105,69 @@ export function useTransactionMutations(portfolioId: string) {
 
   const update = useMutation({
     mutationFn: ({ id, input }: { id: string; input: Partial<TransactionInput> }) =>
-      client.request<Transaction>(`/transactions/${encodeURIComponent(id)}`, { method: 'PATCH', body: input }),
+      client.request<Transaction>(`/transactions/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: input,
+      }),
     onSuccess: invalidate,
   });
 
   const remove = useMutation({
-    mutationFn: (id: string) => client.request<void>(`/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    mutationFn: (id: string) =>
+      client.request<void>(`/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSuccess: invalidate,
   });
 
   return { create, update, remove };
+}
+
+export function usePortfolios() {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.portfolios,
+    queryFn: () => client.request<Portfolio[]>('/portfolios'),
+    enabled: useAuthedQueryEnabled(),
+  });
+}
+
+export function useAssetQuery<T>(id: string, resource: string) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: ['portfolio', id, resource],
+    queryFn: () => client.request<T>(`/portfolios/${encodeURIComponent(id)}/${resource}`),
+    enabled: useAuthedQueryEnabled(),
+  });
+}
+
+export function useBanks() {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: ['banks'],
+    queryFn: () => client.request<import('./types').Bank[]>('/banks'),
+    enabled: useAuthedQueryEnabled(),
+  });
+}
+
+/** Invalidates every affected read model, including record counts and overview cards. */
+export function usePortfolioWrite() {
+  const { client } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      path,
+      method,
+      body,
+    }: {
+      path: string;
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      body?: unknown;
+    }) => client.request<unknown>(path, { method, body }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['portfolio'] }),
+        qc.invalidateQueries({ queryKey: queryKeys.portfolios }),
+        qc.invalidateQueries({ queryKey: queryKeys.summary }),
+      ]);
+    },
+  });
 }

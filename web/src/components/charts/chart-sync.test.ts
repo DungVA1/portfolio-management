@@ -7,7 +7,11 @@ function fakeChart(pixelPerMs: number, zoom = { start: 0, end: 100 }) {
   const handlers = new Map<string, Handler[]>();
   const zrHandlers = new Map<string, Handler[]>();
   const add = (m: Map<string, Handler[]>) => (e: string, h: Handler) => m.set(e, [...(m.get(e) ?? []), h]);
-  const remove = (m: Map<string, Handler[]>) => (e: string, h: Handler) => m.set(e, (m.get(e) ?? []).filter((x) => x !== h));
+  const remove = (m: Map<string, Handler[]>) => (e: string, h: Handler) =>
+    m.set(
+      e,
+      (m.get(e) ?? []).filter((x) => x !== h),
+    );
   const chart = {
     on: add(handlers),
     off: remove(handlers),
@@ -18,6 +22,7 @@ function fakeChart(pixelPerMs: number, zoom = { start: 0, end: 100 }) {
     getZr: () => ({ on: add(zrHandlers), off: remove(zrHandlers) }),
     emit: (e: string, payload?: unknown) => (handlers.get(e) ?? []).forEach((h) => h(payload)),
     mouse: () => (zrHandlers.get('mousemove') ?? []).forEach((h) => h({})),
+    out: () => (zrHandlers.get('globalout') ?? []).forEach((h) => h({})),
   };
   return chart as typeof chart & SyncableChart;
 }
@@ -50,7 +55,7 @@ describe('joinChartGroup', () => {
     expect(b.dispatchAction).not.toHaveBeenCalled();
   });
 
-  it('hides the tooltips when the mouse leaves, and syncs zoom', () => {
+  it('hides the tooltips and guide lines when the mouse leaves, and syncs zoom', () => {
     const a = fakeChart(1, { start: 20, end: 60 });
     const b = fakeChart(1);
     joinChartGroup('g3', a);
@@ -58,8 +63,11 @@ describe('joinChartGroup', () => {
     a.mouse();
     a.emit('datazoom');
     expect(b.dispatchAction).toHaveBeenCalledWith({ type: 'dataZoom', start: 20, end: 60 });
-    a.emit('globalout');
-    expect(b.dispatchAction).toHaveBeenCalledWith({ type: 'hideTip' });
+    a.out();
+    for (const chart of [a, b]) {
+      expect(chart.dispatchAction).toHaveBeenCalledWith({ type: 'updateAxisPointer', currTrigger: 'leave' });
+      expect(chart.dispatchAction).toHaveBeenCalledWith({ type: 'hideTip' });
+    }
   });
 
   it('stops syncing a chart after it leaves the group', () => {

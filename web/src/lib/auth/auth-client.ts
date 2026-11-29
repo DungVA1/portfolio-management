@@ -10,7 +10,8 @@ type Listener = () => void;
 /**
  * Holds the access token IN MEMORY ONLY (PLAN.md section 9): never localStorage or sessionStorage.
  * The refresh token is an httpOnly cookie managed by the API; it is sent only to /auth/* endpoints
- * with `credentials: 'include'`.
+ * with `credentials: 'include'`. The browser uses the web origin for cookie-based auth;
+ * Bearer-only requests can still use a separately hosted API.
  */
 export class AuthClient {
   private accessToken: string | null = null;
@@ -19,7 +20,10 @@ export class AuthClient {
   private refreshInFlight: Promise<boolean> | null = null;
   private initialised = false;
 
-  constructor(private readonly baseUrl: string) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly authBaseUrl = baseUrl,
+  ) {}
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -30,7 +34,8 @@ export class AuthClient {
 
   /** Called once when the app loads: try to get an access token from the refresh cookie. */
   init(): Promise<boolean> {
-    if (this.initialised) return this.refreshInFlight ?? Promise.resolve(this.snapshot.status === 'authenticated');
+    if (this.initialised)
+      return this.refreshInFlight ?? Promise.resolve(this.snapshot.status === 'authenticated');
     this.initialised = true;
     return this.refresh();
   }
@@ -38,7 +43,7 @@ export class AuthClient {
   /** Single-flight refresh: concurrent callers share one request (the API rotates the token). */
   refresh(): Promise<boolean> {
     if (!this.refreshInFlight) {
-      this.refreshInFlight = requestJson<AuthResponse>(this.baseUrl, '/auth/refresh', {
+      this.refreshInFlight = requestJson<AuthResponse>(this.authBaseUrl, '/auth/refresh', {
         method: 'POST',
         credentials: 'include',
       })
@@ -58,7 +63,7 @@ export class AuthClient {
   }
 
   async login(email: string, password: string): Promise<User> {
-    const res = await requestJson<AuthResponse>(this.baseUrl, '/auth/login', {
+    const res = await requestJson<AuthResponse>(this.authBaseUrl, '/auth/login', {
       method: 'POST',
       body: { email, password },
       credentials: 'include',
@@ -68,7 +73,7 @@ export class AuthClient {
   }
 
   async register(email: string, password: string): Promise<User> {
-    const res = await requestJson<AuthResponse>(this.baseUrl, '/auth/register', {
+    const res = await requestJson<AuthResponse>(this.authBaseUrl, '/auth/register', {
       method: 'POST',
       body: { email, password },
       credentials: 'include',
@@ -79,7 +84,7 @@ export class AuthClient {
 
   async logout(): Promise<void> {
     try {
-      await requestJson<void>(this.baseUrl, '/auth/logout', { method: 'POST', credentials: 'include' });
+      await requestJson<void>(this.authBaseUrl, '/auth/logout', { method: 'POST', credentials: 'include' });
     } catch {
       // the local session is cleared anyway
     } finally {
@@ -100,7 +105,7 @@ export class AuthClient {
    */
   async changePassword(currentPassword: string, newPassword: string): Promise<User> {
     const send = () =>
-      requestJson<AuthResponse>(this.baseUrl, '/auth/change-password', {
+      requestJson<AuthResponse>(this.authBaseUrl, '/auth/change-password', {
         method: 'POST',
         body: { currentPassword, newPassword },
         token: this.accessToken,
@@ -122,16 +127,17 @@ export class AuthClient {
 
   /** Authenticated request: adds the Bearer token and retries once after a refresh on 401. */
   async request<T>(path: string, options: Omit<RequestOptions, 'token' | 'credentials'> = {}): Promise<T> {
+    const target = path.startsWith('/auth/') ? this.authBaseUrl : this.baseUrl;
     if (this.snapshot.status === 'loading') await this.init();
     if (!this.accessToken) throw new ApiError(401, { code: 'UNAUTHORIZED', message: 'Not signed in' });
 
     try {
-      return await requestJson<T>(this.baseUrl, path, { ...options, token: this.accessToken });
+      return await requestJson<T>(target, path, { ...options, token: this.accessToken });
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       const refreshed = await this.refresh();
       if (!refreshed || !this.accessToken) throw error;
-      return requestJson<T>(this.baseUrl, path, { ...options, token: this.accessToken });
+      return requestJson<T>(target, path, { ...options, token: this.accessToken });
     }
   }
 

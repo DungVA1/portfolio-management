@@ -23,13 +23,13 @@ describe('AuthClient', () => {
     vi.unstubAllGlobals();
   });
 
-  it('gets an access token from the refresh cookie on init (credentials included)', async () => {
+  it('restores through the first-party auth endpoint on init (credentials included)', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { accessToken: 'tok1', expiresIn: 900, user }));
-    const client = new AuthClient(BASE);
+    const client = new AuthClient(BASE, '');
     await expect(client.init()).resolves.toBe(true);
     expect(client.getSnapshot()).toEqual({ status: 'authenticated', user });
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe(`${BASE}/api/v1/auth/refresh`);
+    expect(url).toBe('/api/v1/auth/refresh');
     expect(init?.credentials).toBe('include');
     expect(init?.method).toBe('POST');
   });
@@ -62,13 +62,24 @@ describe('AuthClient', () => {
     fetchMock
       .mockResolvedValueOnce(json(200, { accessToken: 't', expiresIn: 900, user }))
       .mockResolvedValueOnce(
-        json(422, { statusCode: 422, code: 'INSUFFICIENT_QUANTITY', message: 'no', details: { shortByChi: '1.0000' } }),
+        json(422, {
+          statusCode: 422,
+          code: 'INSUFFICIENT_QUANTITY',
+          message: 'no',
+          details: { shortByChi: '1.0000' },
+        }),
       );
     const client = new AuthClient(BASE);
     await client.init();
-    const error = await client.request('/portfolios/p1/transactions', { method: 'POST', body: {} }).catch((e) => e);
+    const error = await client
+      .request('/portfolios/p1/transactions', { method: 'POST', body: {} })
+      .catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 422, code: 'INSUFFICIENT_QUANTITY', details: { shortByChi: '1.0000' } });
+    expect(error).toMatchObject({
+      status: 422,
+      code: 'INSUFFICIENT_QUANTITY',
+      details: { shortByChi: '1.0000' },
+    });
   });
 
   it('never writes tokens to web storage', async () => {
@@ -100,7 +111,11 @@ describe('AuthClient', () => {
     await client.updateProfile('Dung');
     const [url, init] = fetchMock.mock.calls[1]!;
     expect(url).toBe(`${BASE}/api/v1/auth/me`);
-    expect(init).toMatchObject({ method: 'PATCH', credentials: 'omit', body: JSON.stringify({ name: 'Dung' }) });
+    expect(init).toMatchObject({
+      method: 'PATCH',
+      credentials: 'omit',
+      body: JSON.stringify({ name: 'Dung' }),
+    });
     expect(client.getSnapshot().user?.name).toBe('Dung');
   });
 
@@ -126,7 +141,9 @@ describe('AuthClient', () => {
       .mockResolvedValueOnce(json(400, { statusCode: 400, code: 'INVALID_CURRENT_PASSWORD', message: 'no' }));
     const client = new AuthClient(BASE);
     await client.init();
-    await expect(client.changePassword('wrong-password', 'brand-new-password')).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+    await expect(client.changePassword('wrong-password', 'brand-new-password')).rejects.toMatchObject({
+      code: 'INVALID_CURRENT_PASSWORD',
+    });
     expect(client.getSnapshot()).toEqual({ status: 'authenticated', user });
   });
 });

@@ -1,58 +1,81 @@
 'use client';
 
+import { Segmented } from 'antd';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useTransition, type ComponentType } from 'react';
-import { LOCALE_COOKIE, locales, type Locale } from '@/i18n/config';
-import { FlagUS, FlagVN } from './flags';
+import { useTransition } from 'react';
+import { LOCALE_COOKIE, type Locale } from '@/i18n/config';
 
-const OPTIONS: Record<Locale, { short: string; name: string; Flag: ComponentType<{ className?: string }> }> = {
-  vi: { short: 'Vie', name: 'Tiếng Việt', Flag: FlagVN },
-  en: { short: 'Eng', name: 'English', Flag: FlagUS },
-};
-const ORDER: readonly Locale[] = ['vi', 'en'];
-
-function saveLocale(locale: Locale): void {
-  document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`;
+/** Flat vector flags render consistently without the platform's waving emoji artwork. */
+function LanguageFlag({ locale }: { locale: Locale }) {
+  return (
+    <svg
+      viewBox="0 0 30 20"
+      width="18"
+      height="12"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0 overflow-hidden"
+    >
+      {locale === 'vi' ? (
+        <>
+          <path fill="#da251d" d="M0 0h30v20H0z" />
+          <path
+            fill="#ffdf00"
+            d="m15 3 1.57 4.84h5.09l-4.12 2.99 1.57 4.83L15 12.67l-4.11 2.99 1.57-4.83-4.12-2.99h5.09z"
+          />
+        </>
+      ) : (
+        <>
+          <path fill="#012169" d="M0 0h30v20H0z" />
+          <path stroke="#fff" strokeWidth="4" d="m0 0 30 20M30 0 0 20" />
+          <path stroke="#c8102e" strokeWidth="1.5" d="m0 0 30 20M30 0 0 20" />
+          <path stroke="#fff" strokeWidth="7" d="M15 0v20M0 10h30" />
+          <path stroke="#c8102e" strokeWidth="4" d="M15 0v20M0 10h30" />
+        </>
+      )}
+    </svg>
+  );
 }
 
-/** Two flag buttons (Vie / Eng). The choice is kept in the NEXT_LOCALE cookie (no locale routing). */
 export function LocaleSwitcher() {
   const t = useTranslations('nav');
   const current = useLocale();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-
-  const choose = (next: Locale) => {
-    if (next === current) return;
-    saveLocale(next);
-    startTransition(() => router.refresh());
-  };
-
   return (
-    <div role="group" aria-label={t('language')} className="inline-flex shrink-0 rounded-lg border border-stone-200 bg-stone-100 p-0.5">
-      {ORDER.filter((l) => locales.includes(l)).map((l) => {
-        const { short, name, Flag } = OPTIONS[l];
-        const active = l === current;
-        return (
-          <button
-            key={l}
-            type="button"
-            lang={l}
-            onClick={() => choose(l)}
-            disabled={pending}
-            aria-pressed={active}
-            aria-label={active ? name : t('switchLanguage', { language: name })}
-            title={name}
-            className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait ${
-              active ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-900'
-            }`}
-          >
-            <Flag className={`h-3.5 w-5 rounded-[2px] ring-1 ring-black/10 ${active ? '' : 'opacity-70'}`} />
-            {short}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented<Locale>
+      aria-label={t('language')}
+      value={current as Locale}
+      disabled={pending}
+      options={[
+        {
+          value: 'vi',
+          title: 'Tiếng Việt',
+          label: (
+            <span aria-label="Tiếng Việt" className="inline-flex items-center gap-1.5">
+              <LanguageFlag locale="vi" />
+              VI
+            </span>
+          ),
+        },
+        {
+          value: 'en',
+          title: 'English',
+          label: (
+            <span aria-label="English" className="inline-flex items-center gap-1.5">
+              <LanguageFlag locale="en" />
+              EN
+            </span>
+          ),
+        },
+      ]}
+      onChange={(next) => {
+        if (next !== current) {
+          document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+          startTransition(() => router.refresh());
+        }
+      }}
+    />
   );
 }

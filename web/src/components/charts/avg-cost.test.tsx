@@ -1,3 +1,4 @@
+import { tooltipText } from '@/test/tooltip-text';
 import { describe, expect, it, vi } from 'vitest';
 import type { TimelineMarker } from '@/lib/api/types';
 import { renderWithIntl } from '@/test/render';
@@ -14,7 +15,14 @@ vi.mock('./echart', () => ({
 }));
 const { PriceChart } = await import('./price-chart');
 
-const m = (t: string, type: 'BUY' | 'SELL', quantityChi: string, pricePerChi: string, avgCostPerChi: string, holdingChi: string): TimelineMarker => ({
+const m = (
+  t: string,
+  type: 'BUY' | 'SELL',
+  quantityChi: string,
+  pricePerChi: string,
+  avgCostPerChi: string,
+  holdingChi: string,
+): TimelineMarker => ({
   transactionId: t,
   t,
   type,
@@ -49,10 +57,16 @@ describe('avgCostSeries', () => {
 
   it('starts at the range start with the average already held before it', () => {
     // held 4 chi at avg 13M before the range; buy 1 at 18M -> 5 chi at 14M
-    const buyFirst = avgCostSeries([m('2026-10-10T03:00:00.000Z', 'BUY', '1.0000', '18000000', '14000000.00', '5.0000')], range);
+    const buyFirst = avgCostSeries(
+      [m('2026-10-10T03:00:00.000Z', 'BUY', '1.0000', '18000000', '14000000.00', '5.0000')],
+      range,
+    );
     expect(buyFirst[0]).toEqual({ t: range.min, avgPerChi: 13000000 });
     // sell first: the marker carries the average at the time of sale
-    const sellFirst = avgCostSeries([m('2026-10-10T03:00:00.000Z', 'SELL', '1.0000', '15000000', '12500000.00', '3.0000')], range);
+    const sellFirst = avgCostSeries(
+      [m('2026-10-10T03:00:00.000Z', 'SELL', '1.0000', '15000000', '12500000.00', '3.0000')],
+      range,
+    );
     expect(sellFirst[0]).toEqual({ t: range.min, avgPerChi: 12500000 });
   });
 });
@@ -69,7 +83,14 @@ describe('PriceChart with your average cost', () => {
 
   it('adds a light, dashed, straight line of the average per luong', () => {
     renderWithIntl(<PriceChart points={prices} markers={markers} timeRange={range} />);
-    type S = { id?: string; name: string; step?: string; color: string; lineStyle: { type: string }; data: [number, number | null][] };
+    type S = {
+      id?: string;
+      name: string;
+      step?: string;
+      color: string;
+      lineStyle: { type: string };
+      data: [number, number | null][];
+    };
     const avg = (captured.option!.series as S[]).find((s) => s.id === 'avg-cost')!;
     expect(avg.name).toBe('Your average cost');
     expect(avg.step).toBeUndefined(); // straight from point to point
@@ -82,12 +103,21 @@ describe('PriceChart with your average cost', () => {
     renderWithIntl(<PriceChart points={prices} markers={markers} timeRange={range} />);
     const tooltip = captured.option!.tooltip as { formatter: (p: unknown) => string };
     const hovered = day('2026-10-15');
-    const text = tooltip.formatter([
-      { seriesName: 'Sell', marker: '', axisValue: hovered, value: [hovered, 140000000], data: null },
-      { seriesName: 'Buy', marker: '', axisValue: hovered, value: [hovered, 135000000], data: null },
-      // the step line's nearest point could be another transaction; the tooltip ignores it
-      { seriesId: 'avg-cost', seriesName: 'Your average cost', marker: '', axisValue: hovered, value: [day('2026-11-27'), 999], data: null },
-    ]);
+    const text = tooltipText(
+      tooltip.formatter([
+        { seriesName: 'Sell', marker: '', axisValue: hovered, value: [hovered, 140000000], data: null },
+        { seriesName: 'Buy', marker: '', axisValue: hovered, value: [hovered, 135000000], data: null },
+        // the step line's nearest point could be another transaction; the tooltip ignores it
+        {
+          seriesId: 'avg-cost',
+          seriesName: 'Your average cost',
+          marker: '',
+          axisValue: hovered,
+          value: [day('2026-11-27'), 999],
+          data: null,
+        },
+      ]),
+    );
     expect(text).toContain('Your average cost: 130,000,000 VND');
     expect(text).toContain('Sell price vs your average: +10,000,000 VND (+7.69%)');
     expect(text).toContain('Buy price vs your average: +5,000,000 VND (+3.85%)');
@@ -101,7 +131,10 @@ describe('PriceChart with your average cost', () => {
 
 describe('diffVsAverage', () => {
   it('compares the transaction price with the average, with no percent when the average is 0', () => {
-    expect(diffVsAverage({ pricePerChi: '14000000', avgCostPerChi: '12500000.00' })).toEqual({ diff: 1500000, pct: 12 });
+    expect(diffVsAverage({ pricePerChi: '14000000', avgCostPerChi: '12500000.00' })).toEqual({
+      diff: 1500000,
+      pct: 12,
+    });
     expect(diffVsAverage({ pricePerChi: '1', avgCostPerChi: '0.00' }).pct).toBeNull();
   });
 });

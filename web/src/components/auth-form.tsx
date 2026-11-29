@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, TextInput, Form } from './ui';
+
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -20,7 +22,10 @@ const password = z.string().min(10, 'passwordLength').max(128, 'passwordLength')
 const loginSchema = z.object({ email, password: z.string().min(1, 'required') });
 const registerSchema = z
   .object({ email, password, confirmPassword: z.string().min(1, 'required') })
-  .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'passwordMismatch' });
+  .refine((v) => v.password === v.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'passwordMismatch',
+  });
 
 type FormValues = { email: string; password: string; confirmPassword?: string };
 
@@ -56,12 +61,15 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     }
   });
 
-  const fieldError = (key?: string) => (key ? <p className="field-error">{t(`validation.${key}` as 'validation.required')}</p> : null);
+  const fieldError = (key?: string) =>
+    key ? <p className="field-error">{t(`validation.${key}` as 'validation.required')}</p> : null;
 
   return (
     <div className="mx-auto max-w-sm">
-      <form onSubmit={onSubmit} noValidate className="card space-y-4">
-        <h1 className="text-xl font-semibold">{mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}</h1>
+      <Form onSubmit={onSubmit} noValidate className="card space-y-4">
+        <h1 className="text-xl font-semibold">
+          {mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
+        </h1>
 
         {serverError != null && <ErrorState message={errorMessage(serverError)} />}
 
@@ -69,7 +77,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           <label htmlFor="email" className="label">
             {t('auth.email')}
           </label>
-          <input id="email" type="email" autoComplete="email" className="input" {...form.register('email')} />
+          <TextInput
+            id="email"
+            type="email"
+            autoComplete="email"
+            className="input"
+            {...form.register('email')}
+          />
           {fieldError(errors.email?.message)}
         </div>
 
@@ -82,7 +96,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             {...form.register('password')}
           />
-          {mode === 'register' && !errors.password && <p className="mt-1 text-xs text-stone-500">{t('auth.passwordHint')}</p>}
+          {mode === 'register' && !errors.password && (
+            <p className="mt-1 text-xs text-stone-500">{t('auth.passwordHint')}</p>
+          )}
           {fieldError(errors.password?.message)}
         </div>
 
@@ -91,14 +107,18 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             <label htmlFor="confirmPassword" className="label">
               {t('auth.confirmPassword')}
             </label>
-            <PasswordInput id="confirmPassword" autoComplete="new-password" {...form.register('confirmPassword')} />
+            <PasswordInput
+              id="confirmPassword"
+              autoComplete="new-password"
+              {...form.register('confirmPassword')}
+            />
             {fieldError(errors.confirmPassword?.message)}
           </div>
         )}
 
-        <button type="submit" className="btn-primary w-full" disabled={isSubmitting}>
+        <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
           {mode === 'login' ? t('auth.submitLogin') : t('auth.submitRegister')}
-        </button>
+        </Button>
 
         <p className="text-center text-sm text-stone-600">
           {mode === 'login' ? t('auth.noAccount') : t('auth.haveAccount')}{' '}
@@ -106,7 +126,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             {mode === 'login' ? t('nav.register') : t('nav.login')}
           </Link>
         </p>
-      </form>
+      </Form>
     </div>
   );
 }

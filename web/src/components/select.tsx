@@ -1,27 +1,59 @@
-import type { ComponentPropsWithRef } from 'react';
+'use client';
 
-/**
- * Native <select> styled like `.input` (same border, height, focus ring) with our own chevron, so it
- * looks the same in every browser. Native keeps keyboard and mobile pickers working.
- */
-export function Select({ className, children, ...props }: ComponentPropsWithRef<'select'>) {
+import { Select as AntSelect } from 'antd';
+import { Children, isValidElement, useState, type FocusEventHandler, type ReactNode } from 'react';
+
+type Props = {
+  id?: string;
+  name?: string;
+  children: ReactNode;
+  className?: string;
+  value?: string;
+  defaultValue?: string;
+  disabled?: boolean;
+  required?: boolean;
+  onChange?: (value: string) => void;
+  onBlur?: FocusEventHandler<HTMLElement>;
+};
+/** Ant Design selection, with a hidden canonical value for the existing FormData forms. */
+export function Select({
+  children,
+  value,
+  defaultValue,
+  onChange,
+  name,
+  className,
+  required,
+  ...props
+}: Props) {
+  const options = Children.toArray(children).flatMap((child) =>
+    isValidElement<{ value?: string | number; disabled?: boolean; children: ReactNode }>(child)
+      ? [
+          {
+            value: String(child.props.value ?? child.props.children),
+            label: child.props.children,
+            disabled: child.props.disabled,
+          },
+        ]
+      : [],
+  );
+  const [internal, setInternal] = useState(defaultValue ?? options[0]?.value ?? '');
+  const selected = value ?? internal;
   return (
-    <div className="relative">
-      <select className={`input cursor-pointer appearance-none pr-9 ${className ?? ''}`} {...props}>
-        {children}
-      </select>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500"
-      >
-        <path d="m5 7.5 5 5 5-5" />
-      </svg>
-    </div>
+    <>
+      <AntSelect
+        {...props}
+        value={selected}
+        options={options}
+        onChange={(next) => {
+          setInternal(next);
+          onChange?.(next);
+        }}
+        aria-required={required}
+        className={className?.replace(/\binput\b/g, '').trim()}
+        style={{ width: '100%' }}
+      />
+      {name && <input type="hidden" name={name} value={selected} disabled={props.disabled} />}
+    </>
   );
 }
