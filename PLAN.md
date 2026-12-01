@@ -775,3 +775,9 @@ model UserEntitlementOverride {
 - Follow `design-system/portfolio-management/MASTER.md` and shared `web/src/lib/design-tokens.ts`: a light financial dashboard with navy controls, soft neutral canvas, white rounded cards and restrained gold accents. Preserve market series colors, compact content, the shared 1024px width and all existing chart/record interactions.
 - Home quote panels, asset icons on compact portfolio cards, responsive two-row navigation, profile/plan surfaces and form controls follow the same system. Keep language flags and all EN/VI copy. Banking totals stay inline under each currency heading.
 - Existing financial rounding, API request/caching behavior, plan limits, confirmation modals and inline renaming remain unchanged. Respect reduced motion and include a localized keyboard skip link.
+
+## Loading behavior (2026-12-01)
+
+- Use shape-matched Ant skeletons for initial route/session/data loads, reserving space for summaries, charts, records and forms. Home price/history stream independently; Gold summary, timeline and transactions also load independently.
+- For partial updates, keep existing components/data mounted and show small circular feedback only on the affected card, chart, table or save button. Keep prior chart data while changing ranges. No whole-page spinner/replacement after content has loaded.
+- Scope query invalidation to the resource changed by a mutation; renaming does not reload chart or asset history. Keep the one-fetch-per-session `/auth/me` policy and existing API request consolidation.

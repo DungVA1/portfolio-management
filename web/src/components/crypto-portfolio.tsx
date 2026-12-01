@@ -30,7 +30,8 @@ import { PortfolioRecordsTable } from './portfolio-records-table';
 import { DateTimePicker } from './date-time-picker';
 import { Select } from './select';
 import { AmountField, Field, RecordActions } from './asset-fields';
-import { EmptyState, ErrorState, LoadingState, WarningBanner } from './states';
+import { LoadingSkeleton, RefreshRegion } from './loading';
+import { EmptyState, ErrorState, WarningBanner } from './states';
 
 function TradeForm({
   initial,
@@ -140,7 +141,7 @@ function TradeForm({
         {t('coinIdentityHint')} {t('feeHint')}
       </p>
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy}>
+        <Button variant="primary" disabled={busy} loading={busy}>
           {t('save')}
         </Button>
         <Button type="button" variant="default" disabled={busy} onClick={onCancel}>
@@ -194,7 +195,7 @@ function QuoteFormFields({
           <DateTimePicker id="crypto-quote-date" value={observed} onChange={setObserved} />
         </Field>
       </div>
-      <Button variant="primary" disabled={busy || !coins.length}>
+      <Button variant="primary" disabled={busy || !coins.length} loading={busy}>
         {t('saveQuote')}
       </Button>
     </Form>
@@ -260,8 +261,9 @@ export function CryptoPortfolio({ id }: { id: string }) {
       })),
     [view.data?.coins, details],
   );
-  if (view.isPending) return <LoadingState />;
-  if (view.isError) return <ErrorState message={errorMessage(view.error)} onRetry={() => view.refetch()} />;
+  if (view.isPending) return <LoadingSkeleton variant="asset" />;
+  if (view.isError && !view.data)
+    return <ErrorState message={errorMessage(view.error)} onRetry={() => view.refetch()} />;
   const v = view.data;
   const base = `/portfolios/${id}/crypto`;
 
@@ -311,209 +313,219 @@ export function CryptoPortfolio({ id }: { id: string }) {
   };
   return (
     <div className="space-y-6">
-      <Section className="card space-y-4" aria-label={t('cryptoAllocation')}>
-        <dl>
-          <Stat
-            size="lg"
-            label={t('totalValue')}
-            value={
-              v.totalValue === null
-                ? t('missingPrice')
-                : renderMoney(formatVnd(v.totalValue, locale), { smallUnit: true })
-            }
+      <RefreshRegion loading={view.isFetching && !view.isPending}>
+        <Section className="card space-y-4" aria-label={t('cryptoAllocation')}>
+          <dl>
+            <Stat
+              size="lg"
+              label={t('totalValue')}
+              value={
+                v.totalValue === null
+                  ? t('missingPrice')
+                  : renderMoney(formatVnd(v.totalValue, locale), { smallUnit: true })
+              }
+            />
+          </dl>
+          {v.coins.some((c) => c.value === null) && (
+            <WarningBanner>{t('missingQuotesWarning')}</WarningBanner>
+          )}
+          <AllocationChart
+            title={t('cryptoAllocation')}
+            slices={allocationSlices}
+            activeSliceId={activeCoinId}
+            onChartEnter={() => setActiveCoinId(null)}
           />
-        </dl>
-        {v.coins.some((c) => c.value === null) && <WarningBanner>{t('missingQuotesWarning')}</WarningBanner>}
-        <AllocationChart
-          title={t('cryptoAllocation')}
-          slices={allocationSlices}
-          activeSliceId={activeCoinId}
-          onChartEnter={() => setActiveCoinId(null)}
-        />
-        {!!v.coins.length && (
-          <PortfolioRecordsTable
-            rows={v.coins.map((c) => ({ ...c, id: c.coinKey }))}
-            label={t('cryptoAllocation')}
-            onRowFocus={(coin) => setActiveCoinId(coin.coinKey)}
-            onRowBlur={() => setActiveCoinId(null)}
-            columns={[
-              {
-                key: 'coin',
-                label: t('coin'),
-                render: (c) => (
-                  <>
-                    {c.symbol}
-                    <div className="max-w-48 truncate text-xs text-stone-500" title={c.coinKey}>
-                      {c.coinKey}
+          {!!v.coins.length && (
+            <PortfolioRecordsTable
+              rows={v.coins.map((c) => ({ ...c, id: c.coinKey }))}
+              label={t('cryptoAllocation')}
+              onRowFocus={(coin) => setActiveCoinId(coin.coinKey)}
+              onRowBlur={() => setActiveCoinId(null)}
+              columns={[
+                {
+                  key: 'coin',
+                  label: t('coin'),
+                  render: (c) => (
+                    <>
+                      {c.symbol}
+                      <div className="max-w-48 truncate text-xs text-stone-500" title={c.coinKey}>
+                        {c.coinKey}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  key: 'quantity',
+                  label: tx('quantity'),
+                  align: 'right',
+                  render: (c) => formatCoinQuantity(c.quantity, locale),
+                },
+                { key: 'cost', label: t('costBasis'), align: 'right', render: costCell },
+                { key: 'value', label: t('totalValue'), align: 'right', render: valueCell },
+                { key: 'pnl', label: t('pnl'), align: 'right', render: pnlCell },
+              ]}
+              mobile={(c) => (
+                <>
+                  <h3 className="text-sm font-semibold">{c.symbol}</h3>
+                  <p className="break-all text-xs text-stone-500">{c.coinKey}</p>
+                  <dl className="mt-2 space-y-2 text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt>{tx('quantity')}</dt>
+                      <dd>{formatCoinQuantity(c.quantity, locale)}</dd>
                     </div>
-                  </>
-                ),
-              },
-              {
-                key: 'quantity',
-                label: tx('quantity'),
-                align: 'right',
-                render: (c) => formatCoinQuantity(c.quantity, locale),
-              },
-              { key: 'cost', label: t('costBasis'), align: 'right', render: costCell },
-              { key: 'value', label: t('totalValue'), align: 'right', render: valueCell },
-              { key: 'pnl', label: t('pnl'), align: 'right', render: pnlCell },
-            ]}
-            mobile={(c) => (
-              <>
-                <h3 className="text-sm font-semibold">{c.symbol}</h3>
-                <p className="break-all text-xs text-stone-500">{c.coinKey}</p>
-                <dl className="mt-2 space-y-2 text-sm">
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt>{tx('quantity')}</dt>
-                    <dd>{formatCoinQuantity(c.quantity, locale)}</dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt>{t('costBasis')}</dt>
-                    <dd className="text-right">{costCell(c)}</dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt>{t('totalValue')}</dt>
-                    <dd className="text-right">{valueCell(c)}</dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt>{t('pnl')}</dt>
-                    <dd>{pnlCell(c)}</dd>
-                  </div>
-                </dl>
-              </>
-            )}
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt>{t('costBasis')}</dt>
+                      <dd className="text-right">{costCell(c)}</dd>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt>{t('totalValue')}</dt>
+                      <dd className="text-right">{valueCell(c)}</dd>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt>{t('pnl')}</dt>
+                      <dd>{pnlCell(c)}</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            />
+          )}
+        </Section>
+      </RefreshRegion>
+      <RefreshRegion loading={view.isFetching && !view.isPending}>
+        <Section className="card space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('cryptoPriceChart')}</h2>
+            <RangeFilter value={range} onChange={setRange} />
+          </div>
+          <CryptoPriceChart
+            series={v.series}
+            quotes={v.quotes}
+            trades={v.trades}
+            activeTradeId={activeTradeId}
+            group={chartGroup}
+            timeRange={chartBounds}
           />
-        )}
-      </Section>
-      <Section className="card space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t('cryptoPriceChart')}</h2>
-          <RangeFilter value={range} onChange={setRange} />
-        </div>
-        <CryptoPriceChart
-          series={v.series}
-          quotes={v.quotes}
-          trades={v.trades}
-          activeTradeId={activeTradeId}
-          group={chartGroup}
-          timeRange={chartBounds}
-        />
-        <h2 className="pt-2 text-lg font-semibold">{t('cryptoTimeline')}</h2>
-        <CryptoValueChart
-          series={v.series}
-          trades={v.trades}
-          activeTradeId={activeTradeId}
-          range={range}
-          group={chartGroup}
-          timeRange={chartBounds}
-        />
-      </Section>
-      <Section className="card space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t('trades')}</h2>
-          {!editing && (
-            <Button
-              variant="primary"
-              disabled={atCap || write.isPending}
-              onClick={() => {
-                setEditing('new');
+          <h2 className="pt-2 text-lg font-semibold">{t('cryptoTimeline')}</h2>
+          <CryptoValueChart
+            series={v.series}
+            trades={v.trades}
+            activeTradeId={activeTradeId}
+            range={range}
+            group={chartGroup}
+            timeRange={chartBounds}
+          />
+        </Section>
+      </RefreshRegion>
+      <RefreshRegion loading={view.isFetching && !view.isPending}>
+        <Section className="card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('trades')}</h2>
+            {!editing && (
+              <Button
+                variant="primary"
+                disabled={atCap || write.isPending}
+                onClick={() => {
+                  setEditing('new');
+                  write.reset();
+                }}
+              >
+                {t('addTrade')}
+              </Button>
+            )}
+          </div>
+          {atCap && <p className="text-sm text-amber-800">{t('recordCap', { limit: cap! })}</p>}
+          {write.error && <ErrorState message={errorMessage(write.error)} />}
+          {editing && (
+            <TradeForm
+              key={editing === 'new' ? 'new' : editing.id}
+              coins={v.coins}
+              initial={editing === 'new' ? undefined : editing}
+              busy={write.isPending}
+              onCancel={() => {
+                setEditing(null);
                 write.reset();
               }}
-            >
-              {t('addTrade')}
-            </Button>
+              onSubmit={async (body) => {
+                await write.mutateAsync({
+                  path: `${base}/trades${editing === 'new' ? '' : `/${editing.id}`}`,
+                  method: editing === 'new' ? 'POST' : 'PUT',
+                  body,
+                });
+                setEditing(null);
+              }}
+            />
           )}
-        </div>
-        {atCap && <p className="text-sm text-amber-800">{t('recordCap', { limit: cap! })}</p>}
-        {write.error && <ErrorState message={errorMessage(write.error)} />}
-        {editing && (
-          <TradeForm
-            key={editing === 'new' ? 'new' : editing.id}
-            coins={v.coins}
-            initial={editing === 'new' ? undefined : editing}
-            busy={write.isPending}
-            onCancel={() => {
-              setEditing(null);
-              write.reset();
-            }}
-            onSubmit={async (body) => {
-              await write.mutateAsync({
-                path: `${base}/trades${editing === 'new' ? '' : `/${editing.id}`}`,
-                method: editing === 'new' ? 'POST' : 'PUT',
-                body,
-              });
-              setEditing(null);
-            }}
-          />
-        )}
-        {v.trades.length ? (
-          <CryptoTradesTable
-            trades={v.trades}
-            onRowFocus={(trade) => {
-              setActiveTradeId(trade.id);
-              setActiveCoinId(trade.coinKey);
-              if (range !== 'all' && Date.parse(trade.occurredAt) < chartBounds.min) setRange('all');
-              rowFocus.focus(trade.occurredAt);
-            }}
-            onRowBlur={() => {
-              setActiveTradeId(null);
-              setActiveCoinId(null);
-              rowFocus.clear();
-            }}
-            busy={write.isPending}
-            onEdit={editTrade}
-            onDelete={(trade) => write.mutateAsync({ path: `${base}/trades/${trade.id}`, method: 'DELETE' })}
-          />
-        ) : (
-          <EmptyState>{t('noTrades')}</EmptyState>
-        )}
-        {!!v.coins.length && (
-          <QuoteForm
-            coins={v.coins}
-            busy={write.isPending}
-            onSubmit={async (body) => {
-              await write.mutateAsync({ path: `${base}/quotes`, method: 'POST', body });
-            }}
-          />
-        )}
-        {!!v.quotes.length && (
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">{t('quoteHistory')}</summary>
-            <div className="mt-3">
-              <PortfolioRecordsTable
-                rows={v.quotes}
-                label={t('quoteHistory')}
-                columns={[
-                  {
-                    key: 'date',
-                    label: tx('date'),
-                    render: (quote) => (
-                      <span className="whitespace-nowrap">{formatDateTime(quote.observedAt, locale)}</span>
-                    ),
-                  },
-                  { key: 'coin', label: t('coin'), render: (quote) => quote.coinKey },
-                  {
-                    key: 'price',
-                    label: t('price'),
-                    align: 'right',
-                    render: (quote) => renderMoney(formatVnd(quote.price, locale)),
-                  },
-                  { key: 'actions', label: tx('actions'), align: 'center', render: removeQuote },
-                ]}
-                mobile={(quote) => (
-                  <>
-                    <p className="text-xs text-stone-500">{formatDateTime(quote.observedAt, locale)}</p>
-                    <p className="mt-2 break-all text-sm">{quote.coinKey}</p>
-                    <p className="text-sm font-semibold">{renderMoney(formatVnd(quote.price, locale))}</p>
-                  </>
-                )}
-                actions={removeQuote}
-              />
-            </div>
-          </details>
-        )}
-      </Section>
+          {v.trades.length ? (
+            <CryptoTradesTable
+              trades={v.trades}
+              onRowFocus={(trade) => {
+                setActiveTradeId(trade.id);
+                setActiveCoinId(trade.coinKey);
+                if (range !== 'all' && Date.parse(trade.occurredAt) < chartBounds.min) setRange('all');
+                rowFocus.focus(trade.occurredAt);
+              }}
+              onRowBlur={() => {
+                setActiveTradeId(null);
+                setActiveCoinId(null);
+                rowFocus.clear();
+              }}
+              busy={write.isPending}
+              onEdit={editTrade}
+              onDelete={(trade) =>
+                write.mutateAsync({ path: `${base}/trades/${trade.id}`, method: 'DELETE' })
+              }
+            />
+          ) : (
+            <EmptyState>{t('noTrades')}</EmptyState>
+          )}
+          {!!v.coins.length && (
+            <QuoteForm
+              coins={v.coins}
+              busy={write.isPending}
+              onSubmit={async (body) => {
+                await write.mutateAsync({ path: `${base}/quotes`, method: 'POST', body });
+              }}
+            />
+          )}
+          {!!v.quotes.length && (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">{t('quoteHistory')}</summary>
+              <div className="mt-3">
+                <PortfolioRecordsTable
+                  rows={v.quotes}
+                  label={t('quoteHistory')}
+                  columns={[
+                    {
+                      key: 'date',
+                      label: tx('date'),
+                      render: (quote) => (
+                        <span className="whitespace-nowrap">{formatDateTime(quote.observedAt, locale)}</span>
+                      ),
+                    },
+                    { key: 'coin', label: t('coin'), render: (quote) => quote.coinKey },
+                    {
+                      key: 'price',
+                      label: t('price'),
+                      align: 'right',
+                      render: (quote) => renderMoney(formatVnd(quote.price, locale)),
+                    },
+                    { key: 'actions', label: tx('actions'), align: 'center', render: removeQuote },
+                  ]}
+                  mobile={(quote) => (
+                    <>
+                      <p className="text-xs text-stone-500">{formatDateTime(quote.observedAt, locale)}</p>
+                      <p className="mt-2 break-all text-sm">{quote.coinKey}</p>
+                      <p className="text-sm font-semibold">{renderMoney(formatVnd(quote.price, locale))}</p>
+                    </>
+                  )}
+                  actions={removeQuote}
+                />
+              </div>
+            </details>
+          )}
+        </Section>
+      </RefreshRegion>
     </div>
   );
 }

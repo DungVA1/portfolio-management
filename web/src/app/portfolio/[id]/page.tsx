@@ -17,7 +17,8 @@ import { PortfolioName } from '@/components/portfolio-name';
 import { PortfolioSummaryCard } from '@/components/portfolio-summary-card';
 import { RangeFilter } from '@/components/range-filter';
 import { RequireAuth } from '@/components/require-auth';
-import { EmptyState, ErrorState, LoadingState } from '@/components/states';
+import { EmptyState, ErrorState } from '@/components/states';
+import { LoadingSkeleton, RefreshRegion } from '@/components/loading';
 import { TransactionForm, transactionToFormValues } from '@/components/transaction-form';
 import { TransactionsTable } from '@/components/transactions-table';
 import { isApiError } from '@/lib/api/errors';
@@ -57,18 +58,6 @@ function GoldDetail({ id }: { id: string }) {
     transactionLimit !== null &&
     (summary.data?.transactionCount ?? 0) >= transactionLimit;
 
-  if (summary.isPending) return <LoadingState />;
-  if (summary.isError) {
-    if (isApiError(summary.error) && summary.error.code === 'NOT_FOUND')
-      return <EmptyState>{t('portfolio.notFound')}</EmptyState>;
-    return (
-      <ErrorState
-        message={`${t('portfolio.loadError')} ${errorMessage(summary.error)}`}
-        onRetry={() => summary.refetch()}
-      />
-    );
-  }
-
   const closeForm = () => {
     setFormOpen(false);
     setEditing(null);
@@ -78,7 +67,22 @@ function GoldDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <PortfolioSummaryCard summary={summary.data} />
+      <RefreshRegion loading={summary.isFetching && !summary.isPending}>
+        {summary.data ? (
+          <PortfolioSummaryCard summary={summary.data} />
+        ) : summary.isPending ? (
+          <Section className="card">
+            <LoadingSkeleton variant="summary" />
+          </Section>
+        ) : isApiError(summary.error) && summary.error.code === 'NOT_FOUND' ? (
+          <EmptyState>{t('portfolio.notFound')}</EmptyState>
+        ) : (
+          <ErrorState
+            message={`${t('portfolio.loadError')} ${errorMessage(summary.error)}`}
+            onRetry={() => summary.refetch()}
+          />
+        )}
+      </RefreshRegion>
 
       <Section className="card space-y-3" aria-labelledby="charts-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,36 +91,38 @@ function GoldDetail({ id }: { id: string }) {
           </h2>
           <RangeFilter value={range} onChange={setRange} />
         </div>
-        {timeline.data ? (
-          timeline.data.prices.length > 0 || timeline.data.previousPrice ? (
-            <div className={timeline.isPlaceholderData ? 'opacity-60' : ''}>
-              <PriceChart
-                points={timeline.data.prices}
-                previousPoint={timeline.data.previousPrice}
-                markers={timeline.data.markers}
-                group={chartGroup}
-                timeRange={chartRange}
-              />
-            </div>
+        <RefreshRegion loading={timeline.isFetching && !timeline.isPending}>
+          {timeline.data ? (
+            timeline.data.prices.length > 0 || timeline.data.previousPrice ? (
+              <div>
+                <PriceChart
+                  points={timeline.data.prices}
+                  previousPoint={timeline.data.previousPrice}
+                  markers={timeline.data.markers}
+                  group={chartGroup}
+                  timeRange={chartRange}
+                />
+              </div>
+            ) : (
+              <EmptyState>{t('chart.empty')}</EmptyState>
+            )
+          ) : timeline.isPending ? (
+            <LoadingSkeleton variant="chart" />
           ) : (
-            <EmptyState>{t('chart.empty')}</EmptyState>
-          )
-        ) : timeline.isPending ? (
-          <LoadingState />
-        ) : (
-          <ErrorState message={errorMessage(timeline.error)} onRetry={() => timeline.refetch()} />
-        )}
+            <ErrorState message={errorMessage(timeline.error)} onRetry={() => timeline.refetch()} />
+          )}
 
-        <h2 className="pt-2 text-lg font-semibold">{t('portfolio.holdingsChart')}</h2>
-        {timeline.data ? (
-          timeline.data.markers.length > 0 ? (
-            <HoldingsChart markers={timeline.data.markers} group={chartGroup} timeRange={chartRange} />
-          ) : (
-            <EmptyState>{t('chart.noTransactions')}</EmptyState>
-          )
-        ) : timeline.isPending ? (
-          <LoadingState />
-        ) : null}
+          <h2 className="pt-2 text-lg font-semibold">{t('portfolio.holdingsChart')}</h2>
+          {timeline.data ? (
+            timeline.data.markers.length > 0 ? (
+              <HoldingsChart markers={timeline.data.markers} group={chartGroup} timeRange={chartRange} />
+            ) : (
+              <EmptyState>{t('chart.noTransactions')}</EmptyState>
+            )
+          ) : timeline.isPending ? (
+            <LoadingSkeleton variant="chart" />
+          ) : null}
+        </RefreshRegion>
       </Section>
 
       <Section className="card space-y-4" aria-labelledby="tx-title">
@@ -128,7 +134,7 @@ function GoldDetail({ id }: { id: string }) {
             <Button
               type="button"
               variant="primary"
-              disabled={atTransactionLimit}
+              disabled={atTransactionLimit || summary.isPending || transactionLimit === undefined}
               onClick={() => {
                 setEditing(null);
                 setFormOpen(true);
@@ -167,30 +173,35 @@ function GoldDetail({ id }: { id: string }) {
 
         {remove.error != null && <ErrorState message={errorMessage(remove.error)} />}
 
-        {transactions.isPending ? (
-          <LoadingState />
-        ) : transactions.isError ? (
-          <ErrorState message={errorMessage(transactions.error)} onRetry={() => transactions.refetch()} />
-        ) : transactions.data.length === 0 ? (
-          <EmptyState>{t('portfolio.noTransactions')}</EmptyState>
-        ) : (
-          <TransactionsTable
-            transactions={transactions.data}
-            onRowFocus={(tx) => {
-              if (range !== 'all' && !timeline.data?.markers.some((marker) => marker.transactionId === tx.id))
-                setRange('all');
-              rowFocus.focus(tx.occurredAt);
-            }}
-            onRowBlur={rowFocus.clear}
-            deletingId={remove.isPending ? remove.variables : null}
-            onEdit={(tx) => {
-              setEditing(tx);
-              setFormOpen(true);
-              update.reset();
-            }}
-            onDelete={(tx) => remove.mutateAsync(tx.id)}
-          />
-        )}
+        <RefreshRegion loading={transactions.isFetching && !transactions.isPending}>
+          {transactions.isPending ? (
+            <LoadingSkeleton variant="records" />
+          ) : transactions.isError && !transactions.data ? (
+            <ErrorState message={errorMessage(transactions.error)} onRetry={() => transactions.refetch()} />
+          ) : transactions.data?.length === 0 ? (
+            <EmptyState>{t('portfolio.noTransactions')}</EmptyState>
+          ) : (
+            <TransactionsTable
+              transactions={transactions.data ?? []}
+              onRowFocus={(tx) => {
+                if (
+                  range !== 'all' &&
+                  !timeline.data?.markers.some((marker) => marker.transactionId === tx.id)
+                )
+                  setRange('all');
+                rowFocus.focus(tx.occurredAt);
+              }}
+              onRowBlur={rowFocus.clear}
+              deletingId={remove.isPending ? remove.variables : null}
+              onEdit={(tx) => {
+                setEditing(tx);
+                setFormOpen(true);
+                update.reset();
+              }}
+              onDelete={(tx) => remove.mutateAsync(tx.id)}
+            />
+          )}
+        </RefreshRegion>
       </Section>
     </div>
   );
@@ -200,8 +211,8 @@ function Detail({ id }: { id: string }) {
   const portfolio = usePortfolio(id);
   const errorMessage = useErrorMessage();
   const common = useTranslations('common');
-  if (portfolio.isPending) return <LoadingState />;
-  if (portfolio.isError)
+  if (portfolio.isPending) return <LoadingSkeleton variant="portfolio" />;
+  if (portfolio.isError && !portfolio.data)
     return <ErrorState message={errorMessage(portfolio.error)} onRetry={() => portfolio.refetch()} />;
   const p = portfolio.data;
   return (
@@ -223,5 +234,9 @@ function Detail({ id }: { id: string }) {
 
 export default function PortfolioDetailPage() {
   const params = useParams<{ id: string }>();
-  return <RequireAuth>{params.id ? <Detail id={params.id} /> : <LoadingState />}</RequireAuth>;
+  return (
+    <RequireAuth>
+      {params.id ? <Detail id={params.id} /> : <LoadingSkeleton variant="portfolio" />}
+    </RequireAuth>
+  );
 }

@@ -33,3 +33,10 @@ Keyboard-visible focus, localized skip link, labelled icon controls, semantic na
 ## Validation
 
 Review Home, all three portfolio types, profile, plan comparison, forms, mobile navigation, long names, both languages and reduced motion. No new unit tests in this iteration per the user's budget preference; use existing checks and browser verification.
+
+## Loading feedback
+
+- Initial data and route/session loads use Ant skeletons matching summary cards, charts, records, forms or page structure. Never show fabricated financial values. Home quote and history server requests stream in independent Suspense regions.
+- Partial refreshes keep existing data, DOM/focus and layout in place; show a delayed small circular spinner only in the affected region. Range changes preserve the previous chart while the new range loads. Save buttons show their own circular loading indicator.
+- Invalidate only the affected portfolio resource. Renaming must not refetch chart history; deposits and crypto writes refresh their respective resource plus the cached overview. Unchanged overview cards retain their data and render identity.
+- Loading feedback uses localized accessible status/busy labels and respects reduced-motion styling. Errors remain retryable; failed background refreshes do not discard previously loaded data.

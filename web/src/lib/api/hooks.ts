@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth/auth-context';
 import { meQueryOptions } from './me-query';
 import type {
@@ -97,7 +97,9 @@ export function useTransactionMutations(portfolioId: string) {
   const queryClient = useQueryClient();
   const invalidate = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.portfolioSummary(portfolioId), exact: true }),
+      queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId, 'timeline'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.transactions(portfolioId), exact: true }),
       queryClient.invalidateQueries({ queryKey: queryKeys.summary }),
     ]);
   };
@@ -147,11 +149,28 @@ export function useBanks(enabled = true) {
   });
 }
 
-/** Invalidates every affected read model, including record counts and overview cards. */
+/** A card owns its mutation feedback, while unaffected siblings keep their content. */
+export function usePortfolioUpdating(id: string) {
+  return (
+    useIsMutating({
+      mutationKey: ['portfolio-write'],
+      predicate: (mutation) => {
+        const variables = mutation.state.variables as { path?: string } | undefined;
+        return (
+          variables?.path === `/portfolios/${id}` ||
+          variables?.path?.startsWith(`/portfolios/${id}/`) === true
+        );
+      },
+    }) > 0
+  );
+}
+
+/** Invalidate only the affected resource; a rename never refetches trades or chart history. */
 export function usePortfolioWrite() {
   const { client } = useAuth();
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ['portfolio-write'],
     mutationFn: ({
       path,
       method,
@@ -161,11 +180,18 @@ export function usePortfolioWrite() {
       method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
       body?: unknown;
     }) => client.request<unknown>(path, { method, body }),
-    onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['portfolio'] }),
-        qc.invalidateQueries({ queryKey: queryKeys.summary }),
-      ]);
+    onSuccess: async (_data, { path, method }) => {
+      const [, id, resource] = /^\/portfolios\/([^/]+)(?:\/([^/]+))?/.exec(path) ?? [];
+      const updates = [qc.invalidateQueries({ queryKey: queryKeys.summary })];
+      if (id && !resource && method === 'DELETE') {
+        qc.removeQueries({ queryKey: ['portfolio', id], type: 'inactive' });
+      } else if (id && resource) {
+        updates.push(qc.invalidateQueries({ queryKey: ['portfolio', id, resource], exact: true }));
+      } else if (id) {
+        updates.push(qc.invalidateQueries({ queryKey: queryKeys.portfolio(id), exact: true }));
+        updates.push(qc.invalidateQueries({ queryKey: queryKeys.portfolioSummary(id), exact: true }));
+      }
+      await Promise.all(updates);
     },
   });
 }

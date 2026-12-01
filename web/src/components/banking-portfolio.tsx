@@ -15,6 +15,7 @@ import { DateTimePicker } from './date-time-picker';
 import { DepositsTable } from './asset-records';
 import { Select } from './select';
 import { AmountField, CheckboxOption, Field } from './asset-fields';
+import { LoadingSkeleton, RefreshRegion } from './loading';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { renderMoney } from './money-amount';
 
@@ -231,7 +232,7 @@ function DepositForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy}>
+        <Button variant="primary" disabled={busy} loading={busy}>
           {t('save')}
         </Button>
         <Button type="button" variant="default" disabled={busy} onClick={onCancel}>
@@ -281,102 +282,108 @@ export function BankingPortfolio({ id }: { id: string }) {
         })),
     }));
   }, [deposits.data, details]);
-  if (deposits.isPending) return <LoadingState />;
-  if (deposits.isError)
+  if (deposits.isPending) return <LoadingSkeleton variant="asset" />;
+  if (deposits.isError && !deposits.data)
     return <ErrorState message={errorMessage(deposits.error)} onRetry={() => deposits.refetch()} />;
   const rows = deposits.data;
   const currencyGroups = allocations.length ? allocations : [{ currency: 'VND', slices: [] }];
   return (
     <div className="space-y-6">
-      <Section className="card space-y-3" aria-label={t('depositAllocation')}>
-        <h2 className="text-lg font-semibold">{t('depositAllocation')}</h2>
-        <div className={`grid min-w-0 grid-cols-1 gap-6 ${currencyGroups.length > 1 ? 'md:grid-cols-2' : ''}`}>
-          {currencyGroups.map(({ currency, slices }) => (
-            <div key={currency} className="min-w-0">
-              <h3 className="font-semibold">{currency}</h3>
-              <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                  {t('totalValue')}
-                </dt>
-                <dd className="min-w-0 break-words text-2xl font-semibold tabular-nums text-stone-900">
-                  {renderMoney(
-                    formatMoney(totalMaturityAmount(slices.map((slice) => slice.value)), currency, locale),
-                    { smallUnit: true },
-                  )}
-                </dd>
-              </dl>
-              {slices.length ? (
-                <AllocationChart
-                  title={`${t('depositAllocation')} (${currency})`}
-                  slices={slices}
-                  activeSliceId={activeDepositId}
-                  onChartEnter={() => setActiveDepositId(null)}
-                />
-              ) : (
-                <EmptyState>{t('noDeposits')}</EmptyState>
-              )}
-            </div>
-          ))}
-        </div>
-      </Section>
-      <Section className="card space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t('deposits')}</h2>
-          {!editing && (
-            <Button
-              variant="primary"
-              disabled={atCap || write.isPending}
-              onClick={() => {
-                setEditing('new');
+      <RefreshRegion loading={deposits.isFetching && !deposits.isPending}>
+        <Section className="card space-y-3" aria-label={t('depositAllocation')}>
+          <h2 className="text-lg font-semibold">{t('depositAllocation')}</h2>
+          <div
+            className={`grid min-w-0 grid-cols-1 gap-6 ${currencyGroups.length > 1 ? 'md:grid-cols-2' : ''}`}
+          >
+            {currencyGroups.map(({ currency, slices }) => (
+              <div key={currency} className="min-w-0">
+                <h3 className="font-semibold">{currency}</h3>
+                <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                    {t('totalValue')}
+                  </dt>
+                  <dd className="min-w-0 break-words text-2xl font-semibold tabular-nums text-stone-900">
+                    {renderMoney(
+                      formatMoney(totalMaturityAmount(slices.map((slice) => slice.value)), currency, locale),
+                      { smallUnit: true },
+                    )}
+                  </dd>
+                </dl>
+                {slices.length ? (
+                  <AllocationChart
+                    title={`${t('depositAllocation')} (${currency})`}
+                    slices={slices}
+                    activeSliceId={activeDepositId}
+                    onChartEnter={() => setActiveDepositId(null)}
+                  />
+                ) : (
+                  <EmptyState>{t('noDeposits')}</EmptyState>
+                )}
+              </div>
+            ))}
+          </div>
+        </Section>
+      </RefreshRegion>
+      <RefreshRegion loading={deposits.isFetching && !deposits.isPending}>
+        <Section className="card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('deposits')}</h2>
+            {!editing && (
+              <Button
+                variant="primary"
+                disabled={atCap || write.isPending}
+                onClick={() => {
+                  setEditing('new');
+                  write.reset();
+                }}
+              >
+                {t('addDeposit')}
+              </Button>
+            )}
+          </div>
+          {atCap && <p className="text-sm text-amber-800">{t('recordCap', { limit: cap! })}</p>}
+          {write.error && <ErrorState message={errorMessage(write.error)} />}
+          {editing &&
+            (banks.data ? (
+              <DepositForm
+                key={editing === 'new' ? 'new' : editing.id}
+                banks={banks.data}
+                initial={editing === 'new' ? undefined : editing}
+                busy={write.isPending}
+                onCancel={() => setEditing(null)}
+                onSubmit={async (body) => {
+                  await write.mutateAsync({
+                    path: `/portfolios/${id}/deposits${editing === 'new' ? '' : `/${editing.id}`}`,
+                    method: editing === 'new' ? 'POST' : 'PUT',
+                    body,
+                  });
+                  setEditing(null);
+                }}
+              />
+            ) : banks.isError ? (
+              <ErrorState message={errorMessage(banks.error)} onRetry={() => banks.refetch()} />
+            ) : (
+              <LoadingState />
+            ))}
+          {rows.length ? (
+            <DepositsTable
+              deposits={rows}
+              onRowFocus={(deposit) => setActiveDepositId(deposit.id)}
+              onRowBlur={() => setActiveDepositId(null)}
+              busy={write.isPending}
+              onEdit={(deposit) => {
+                setEditing(deposit);
                 write.reset();
               }}
-            >
-              {t('addDeposit')}
-            </Button>
-          )}
-        </div>
-        {atCap && <p className="text-sm text-amber-800">{t('recordCap', { limit: cap! })}</p>}
-        {write.error && <ErrorState message={errorMessage(write.error)} />}
-        {editing &&
-          (banks.data ? (
-            <DepositForm
-              key={editing === 'new' ? 'new' : editing.id}
-              banks={banks.data}
-              initial={editing === 'new' ? undefined : editing}
-              busy={write.isPending}
-              onCancel={() => setEditing(null)}
-              onSubmit={async (body) => {
-                await write.mutateAsync({
-                  path: `/portfolios/${id}/deposits${editing === 'new' ? '' : `/${editing.id}`}`,
-                  method: editing === 'new' ? 'POST' : 'PUT',
-                  body,
-                });
-                setEditing(null);
-              }}
+              onDelete={(deposit) =>
+                write.mutateAsync({ path: `/portfolios/${id}/deposits/${deposit.id}`, method: 'DELETE' })
+              }
             />
-          ) : banks.isError ? (
-            <ErrorState message={errorMessage(banks.error)} onRetry={() => banks.refetch()} />
           ) : (
-            <LoadingState />
-          ))}
-        {rows.length ? (
-          <DepositsTable
-            deposits={rows}
-            onRowFocus={(deposit) => setActiveDepositId(deposit.id)}
-            onRowBlur={() => setActiveDepositId(null)}
-            busy={write.isPending}
-            onEdit={(deposit) => {
-              setEditing(deposit);
-              write.reset();
-            }}
-            onDelete={(deposit) =>
-              write.mutateAsync({ path: `/portfolios/${id}/deposits/${deposit.id}`, method: 'DELETE' })
-            }
-          />
-        ) : (
-          <EmptyState>{t('noDeposits')}</EmptyState>
-        )}
-      </Section>
+            <EmptyState>{t('noDeposits')}</EmptyState>
+          )}
+        </Section>
+      </RefreshRegion>
     </div>
   );
 }

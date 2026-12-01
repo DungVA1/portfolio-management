@@ -6,7 +6,8 @@ import type { PlanSummary } from '@/lib/api/types';
 import { usePlans } from '@/lib/api/hooks';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { PlanDetails } from './plan-details';
-import { ErrorState, LoadingState } from './states';
+import { ErrorState } from './states';
+import { LoadingSkeleton, RefreshRegion } from './loading';
 import { ActionLink, Section } from './ui';
 
 export function AccountPlan({ plan }: { plan?: PlanSummary }) {
@@ -28,15 +29,17 @@ export function AccountPlan({ plan }: { plan?: PlanSummary }) {
           {t('upgradePlan')}
         </ActionLink>
       </div>
-      {plans.isPending ? (
-        <LoadingState />
-      ) : plans.isError ? (
-        <ErrorState message={errorMessage(plans.error)} onRetry={() => void plans.refetch()} />
-      ) : currentPlan ? (
-        <PlanDetails plan={currentPlan} className="grid gap-4 sm:grid-cols-2" />
-      ) : (
-        <p className="text-sm text-stone-500">{t('detailsUnavailable')}</p>
-      )}
+      <RefreshRegion loading={plans.isFetching && !plans.isPending}>
+        {plans.isPending ? (
+          <LoadingSkeleton variant="summary" />
+        ) : plans.isError && !plans.data ? (
+          <ErrorState message={errorMessage(plans.error)} onRetry={() => void plans.refetch()} />
+        ) : currentPlan ? (
+          <PlanDetails plan={currentPlan} className="grid gap-4 sm:grid-cols-2" />
+        ) : (
+          <p className="text-sm text-stone-500">{t('detailsUnavailable')}</p>
+        )}
+      </RefreshRegion>
     </Section>
   );
 }

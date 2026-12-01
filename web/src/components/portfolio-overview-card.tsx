@@ -4,7 +4,9 @@ import { renderMoney } from '@/components/money-amount';
 
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
+import { usePortfolioUpdating } from '@/lib/api/hooks';
+import { RefreshIndicator } from './loading';
 import type { Portfolio, PortfolioOverview } from '@/lib/api/types';
 import { formatQuantity, formatVnd } from '@/lib/format';
 import { PortfolioControls } from './portfolio-controls';
@@ -16,8 +18,10 @@ import { Section } from './ui';
 function OverviewCard({ portfolio, children }: { portfolio: Portfolio; children: ReactNode }) {
   const t = useTranslations();
   const [editing, setEditing] = useState(false);
+  const updating = usePortfolioUpdating(portfolio.id);
   return (
-    <div className="portfolio-tile relative" data-asset={portfolio.assetType}>
+    <div className="portfolio-tile relative" data-asset={portfolio.assetType} aria-busy={updating}>
+      <RefreshIndicator loading={updating} />
       {!editing && (
         <Link
           href={`/portfolio/${encodeURIComponent(portfolio.id)}`}
@@ -120,8 +124,12 @@ function BankingOverview({ portfolio }: { portfolio: Extract<PortfolioOverview, 
 }
 
 /** Keep overview cards brief; profit/loss, cost basis and individual records belong in details. */
-export function PortfolioOverviewCard({ portfolio }: { portfolio: PortfolioOverview }) {
+export const PortfolioOverviewCard = memo(function PortfolioOverviewCard({
+  portfolio,
+}: {
+  portfolio: PortfolioOverview;
+}) {
   if (portfolio.assetType === 'CRYPTO') return <CryptoOverview portfolio={portfolio} />;
   if (portfolio.assetType === 'BANKING') return <BankingOverview portfolio={portfolio} />;
   return <GoldOverview portfolio={portfolio} />;
-}
+});

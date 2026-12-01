@@ -12,8 +12,9 @@ import { z } from 'zod';
 import { useAuth } from '@/lib/auth/auth-context';
 import { safeRedirectPath } from '@/lib/safe-redirect';
 import { useErrorMessage } from '@/lib/use-error-message';
+import { LoadingSkeleton } from './loading';
 import { PasswordInput } from './password-input';
-import { ErrorState, LoadingState } from './states';
+import { ErrorState } from './states';
 
 // Messages are translation keys under `validation.*`
 const email = z.string().trim().min(1, 'required').email('email');
@@ -48,7 +49,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     if (auth.status === 'authenticated') router.replace(next);
   }, [auth.status, next, router]);
 
-  if (auth.status === 'loading') return <LoadingState label={t('auth.checking')} />;
+  if (auth.status === 'loading') return <LoadingSkeleton variant="form" label={t('auth.checking')} />;
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
@@ -116,7 +117,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           </div>
         )}
 
-        <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          variant="primary"
+          className="w-full"
+          disabled={isSubmitting}
+          loading={isSubmitting}
+        >
           {mode === 'login' ? t('auth.submitLogin') : t('auth.submitRegister')}
         </Button>
 

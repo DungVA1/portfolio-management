@@ -16,22 +16,15 @@ import { selectedTimeRange } from './charts/chart-theme';
 import { useChartRange } from './charts/use-chart-range';
 import { PriceSummary } from './price-summary';
 import { RangeFilter } from './range-filter';
-import { EmptyState, ErrorState, LoadingState } from './states';
+import { EmptyState, ErrorState } from './states';
+
+import { LoadingSkeleton, RefreshRegion } from './loading';
 
 const LATEST_REFRESH_MS = 5 * 60_000;
 
-export function HomePrices({
-  initialLatest,
-  initialHistory,
-}: {
-  initialLatest?: LatestPrice;
-  initialHistory?: PriceHistory;
-}) {
+export function HomePriceQuote({ initialLatest }: { initialLatest?: LatestPrice }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
-  const { status } = useAuth();
-  const { range, setRange, now } = useChartRange();
-
   const latest = useQuery({
     queryKey: ['prices', 'latest'],
     queryFn: ({ signal }) => fetchLatestPrice(undefined, signal),
@@ -39,25 +32,15 @@ export function HomePrices({
     refetchInterval: LATEST_REFRESH_MS,
   });
 
-  const history = useQuery({
-    queryKey: ['prices', 'history', range],
-    queryFn: ({ signal }) => fetchPriceHistory(range, undefined, signal),
-    initialData: range === '30d' ? initialHistory : undefined,
-    placeholderData: keepPreviousData,
-  });
-
   const noPriceYet = isApiError(latest.error) && latest.error.code === 'PRICE_NOT_AVAILABLE';
-  const chartRange = useMemo(
-    () => selectedTimeRange(range, now, history.data?.points ?? []),
-    [range, now, history.data],
-  );
-
   return (
-    <div className="space-y-6">
+    <RefreshRegion loading={latest.isFetching && !latest.isPending}>
       {latest.data ? (
         <PriceSummary latest={latest.data} />
       ) : latest.isPending ? (
-        <LoadingState />
+        <Section className="card">
+          <LoadingSkeleton variant="quotes" />
+        </Section>
       ) : noPriceYet ? (
         <EmptyState>{t('home.noData')}</EmptyState>
       ) : (
@@ -66,17 +49,38 @@ export function HomePrices({
           onRetry={() => latest.refetch()}
         />
       )}
+    </RefreshRegion>
+  );
+}
 
-      <Section aria-labelledby="price-history-title" className="card space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="price-history-title" className="text-lg font-semibold">
-            {t('home.chartTitle')}
-          </h2>
-          <RangeFilter value={range} onChange={setRange} />
-        </div>
+export function HomePriceHistory({ initialHistory }: { initialHistory?: PriceHistory }) {
+  const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const { range, setRange, now } = useChartRange();
+  const history = useQuery({
+    queryKey: ['prices', 'history', range],
+    queryFn: ({ signal }) => fetchPriceHistory(range, undefined, signal),
+    initialData: range === '30d' ? initialHistory : undefined,
+    placeholderData: keepPreviousData,
+  });
+
+  const chartRange = useMemo(
+    () => selectedTimeRange(range, now, history.data?.points ?? []),
+    [range, now, history.data],
+  );
+
+  return (
+    <Section aria-labelledby="price-history-title" className="card space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="price-history-title" className="text-lg font-semibold">
+          {t('home.chartTitle')}
+        </h2>
+        <RangeFilter value={range} onChange={setRange} />
+      </div>
+      <RefreshRegion loading={history.isFetching && !history.isPending}>
         {history.data ? (
           history.data.points.length > 0 || history.data.previousPoint ? (
-            <div className={history.isPlaceholderData ? 'opacity-60' : ''}>
+            <div>
               <PriceChart
                 points={history.data.points}
                 previousPoint={history.data.previousPoint}
@@ -87,21 +91,25 @@ export function HomePrices({
             <EmptyState>{t('chart.empty')}</EmptyState>
           )
         ) : history.isPending ? (
-          <LoadingState />
+          <LoadingSkeleton variant="chart" />
         ) : (
           <ErrorState message={errorMessage(history.error)} onRetry={() => history.refetch()} />
         )}
-      </Section>
-
-      {status === 'anonymous' && (
-        <Section className="card home-invitation space-y-2">
-          <h2 className="text-lg font-semibold">{t('home.ctaTitle')}</h2>
-          <p className="text-sm text-stone-600">{t('home.ctaBody')}</p>
-          <ActionLink href="/register" primary>
-            {t('home.ctaButton')}
-          </ActionLink>
-        </Section>
-      )}
-    </div>
+      </RefreshRegion>
+    </Section>
   );
+}
+
+export function HomeInvitation() {
+  const t = useTranslations();
+  const { status } = useAuth();
+  return status === 'anonymous' ? (
+    <Section className="card home-invitation space-y-2">
+      <h2 className="text-lg font-semibold">{t('home.ctaTitle')}</h2>
+      <p className="text-sm text-stone-600">{t('home.ctaBody')}</p>
+      <ActionLink href="/register" primary>
+        {t('home.ctaButton')}
+      </ActionLink>
+    </Section>
+  ) : null;
 }

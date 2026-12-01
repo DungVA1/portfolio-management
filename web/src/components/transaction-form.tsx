@@ -301,6 +301,7 @@ export function TransactionForm({
               size="small"
               onClick={() => void fillMarketPrice()}
               disabled={marketLoading}
+              loading={marketLoading}
               title={t('tx.useMarketPriceTitle')}
               className="!h-5 !p-0 !text-xs"
             >
@@ -367,7 +368,7 @@ export function TransactionForm({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={isSubmitting}>
+        <Button type="submit" variant="primary" disabled={isSubmitting} loading={isSubmitting}>
           {isSubmitting ? t('tx.saving') : mode === 'create' ? t('tx.submitCreate') : t('tx.submitUpdate')}
         </Button>
         {onCancel && (

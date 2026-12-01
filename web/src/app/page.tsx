@@ -1,20 +1,51 @@
+import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { HomePrices } from '@/components/home-prices';
+import { HomeInvitation, HomePriceHistory, HomePriceQuote } from '@/components/home-prices';
+import { LoadingSkeleton } from '@/components/loading';
+import { Section } from '@/components/ui';
 import { serverFetchLatestPrice, serverFetchPriceHistory } from '@/lib/api/server';
 
-/**
- * Public home page. Rendered per request (never at build time, so `next build` does not call the API).
- * The first render uses data fetched on the server through INTERNAL_API_URL; the browser then refreshes
- * and switches ranges through NEXT_PUBLIC_API_URL. A failed server fetch falls back to client fetching.
- */
+async function InitialQuote({
+  result,
+}: {
+  result: Promise<Awaited<ReturnType<typeof serverFetchLatestPrice>> | undefined>;
+}) {
+  return <HomePriceQuote initialLatest={await result} />;
+}
+async function InitialHistory({
+  result,
+}: {
+  result: Promise<Awaited<ReturnType<typeof serverFetchPriceHistory>> | undefined>;
+}) {
+  return <HomePriceHistory initialHistory={await result} />;
+}
+
+/** Stream independent widgets as soon as each server request completes. */
 export default async function HomePage() {
   await connection();
-  const [latest, history] = await Promise.allSettled([serverFetchLatestPrice(), serverFetchPriceHistory('30d')]);
-
+  const latest = serverFetchLatestPrice().catch(() => undefined);
+  const history = serverFetchPriceHistory('30d').catch(() => undefined);
   return (
-    <HomePrices
-      initialLatest={latest.status === 'fulfilled' ? latest.value : undefined}
-      initialHistory={history.status === 'fulfilled' ? history.value : undefined}
-    />
+    <div className="space-y-6">
+      <Suspense
+        fallback={
+          <Section className="card">
+            <LoadingSkeleton variant="quotes" />
+          </Section>
+        }
+      >
+        <InitialQuote result={latest} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <Section className="card">
+            <LoadingSkeleton variant="chart" />
+          </Section>
+        }
+      >
+        <InitialHistory result={history} />
+      </Suspense>
+      <HomeInvitation />
+    </div>
   );
 }

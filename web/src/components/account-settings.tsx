@@ -139,7 +139,7 @@ function ProfileForm({ user }: { user: User }) {
         )}
       </div>
 
-      <Button type="submit" variant="primary" disabled={isSubmitting || !isDirty}>
+      <Button type="submit" variant="primary" disabled={isSubmitting || !isDirty} loading={isSubmitting}>
         {t('saveProfile')}
       </Button>
     </Form>
@@ -223,7 +223,7 @@ function ChangePasswordForm() {
         {fieldError(errors.confirmPassword?.message)}
       </div>
 
-      <Button type="submit" variant="primary" disabled={isSubmitting}>
+      <Button type="submit" variant="primary" disabled={isSubmitting} loading={isSubmitting}>
         {t('account.submitPassword')}
       </Button>
     </Form>
@@ -250,6 +250,7 @@ function LogoutSection() {
       <Button
         type="button"
         disabled={pending}
+        loading={pending}
         variant="default"
         danger
         onClick={async () => {

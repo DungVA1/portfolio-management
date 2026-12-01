@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingOutlined } from '@ant-design/icons';
 import { Alert, Button, Empty, Spin } from 'antd';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -7,8 +8,8 @@ import type { ReactNode } from 'react';
 export function LoadingState({ label, className = '' }: { label?: string; className?: string }) {
   const t = useTranslations('common');
   return (
-    <div role="status" aria-live="polite" className={`flex items-center gap-2 py-8 text-sm ${className}`}>
-      <Spin size="small" />
+    <div role="status" aria-live="polite" className={`flex items-center gap-2 py-3 text-sm ${className}`}>
+      <Spin size="small" indicator={<LoadingOutlined spin />} />
       {label ?? t('loading')}
     </div>
   );

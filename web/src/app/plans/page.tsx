@@ -7,7 +7,7 @@ import { BackLink } from '@/components/back-link';
 import { PlanComparison } from '@/components/plan-comparison';
 import { RequireAuth } from '@/components/require-auth';
 import { Section } from '@/components/ui';
-import { LoadingState } from '@/components/states';
+import { LoadingSkeleton } from '@/components/loading';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useMe } from '@/lib/api/hooks';
 
@@ -31,7 +31,7 @@ function Plans() {
 export default function PlansPage() {
   return (
     <RequireAuth>
-      <Suspense fallback={<LoadingState />}>
+      <Suspense fallback={<LoadingSkeleton variant="plans" />}>
         <Plans />
       </Suspense>
     </RequireAuth>
