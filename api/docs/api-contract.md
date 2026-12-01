@@ -85,8 +85,9 @@ The response also includes `previousPoint` (same shape as a point, or `null`): t
 ### `POST /internal/collect`
 
 Requires `COLLECTOR_MODE=http` and `Authorization: Bearer <COLLECT_SECRET>` (not a user JWT).
-GitHub Actions fetches BTMC on its runner, then submits one SJC price to this endpoint so Vercel
-does not need to connect to BTMC. No database credentials are given to the runner.
+A local caller that can reach BTMC may submit one SJC price to this endpoint so Vercel
+does not need to connect to BTMC. Live collection is not run in CI: hosted runners also time out.
+For syncing local price history, use the [Gold price-transfer guide](transfer-gold-prices.md).
 
 ```json
 {

@@ -367,11 +367,11 @@ Required design:
 - Validate source data before writing (price > 0, sell >= buy, no absurd jump). Reject and log bad data.
 - Provide a one-off backfill command if the source supports history.
 
-Vercel deployment: the scheduled GitHub Actions runner fetches BTMC using the same adapter and
-submits a price payload to the authenticated `/api/v1/internal/collect` endpoint. The API applies
-the same price validation, idempotent storage and cache invalidation without an outbound BTMC
-request. This addresses the observed Vercel-to-BTMC connection timeout; runner connectivity must
-be verified by the first live workflow run. Local/Docker worker mode retains in-process fetching.
+Vercel deployment: do not run live price collection in CI/GitHub Actions; BTMC requests fail
+from the hosted runners as well as Vercel. Collect on the local/Docker worker, then use the
+Gold price-transfer CLI to sync prices to the authenticated `/api/v1/internal/prices/import`
+endpoint (see `api/docs/transfer-gold-prices.md`). The `/internal/collect` ingestion endpoint
+remains available for callers that can reach BTMC. CI runs validation/builds only.
 
 ## 8. Calculation logic (the easiest part to get wrong; test heavily)
 

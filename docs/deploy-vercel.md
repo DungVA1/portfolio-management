@@ -14,9 +14,9 @@ browser ──> https://<web>.vercel.app            Vercel project "web" (Next.j
               ▼                    ▼
             Neon Postgres       Upstash Redis   (Vercel Marketplace, free tiers)
 
-GitHub Actions (.github/workflows/collect-prices.yml) ──fetch──> BTMC
+Local/Docker collector ──fetch──> BTMC
               │
-              └──POST /api/v1/internal/collect (price payload)──> api
+              └──price:transfer / POST /api/v1/internal/prices/import──> api
 ```
 
 - **Same origin for the browser.** Separate `*.vercel.app` projects are different sites, so the
@@ -29,11 +29,11 @@ GitHub Actions (.github/workflows/collect-prices.yml) ──fetch──> BTMC
   Keep `api/public/robots.txt` committed and included in uploads. Creating an empty directory
   with `mkdir -p public` alone fails with `STATIC_BUILD_EMPTY_OUT_DIR`. NestJS still compiles
   to `dist/`, which is loaded by the function; do not use `dist/` as the static output directory.
-- **No BullMQ on serverless.** `COLLECTOR_MODE=http` turns the scheduler off. GitHub Actions
-  compiles the existing adapter, fetches BTMC on the runner and submits the price payload with
-  `COLLECT_SECRET` (same cadence as `PRICE_CRON`, plus 23:55). The API validates, stores and
-  invalidates caches; it does not fetch BTMC for payload submissions. This avoids the observed
-  `UND_ERR_CONNECT_TIMEOUT` from Vercel to BTMC. Runner access still needs a successful live run.
+- **No BullMQ on serverless.** `COLLECTOR_MODE=http` turns the scheduler off. Collect prices
+  locally with the Docker worker and sync them using the
+  [Gold price-transfer CLI](../api/docs/transfer-gold-prices.md). Live collection does not run
+  in GitHub Actions because BTMC also times out from hosted runners. The API validates and
+  stores imported prices without making an outbound BTMC request.
 - **Migrations** run at the end of production builds only (`scripts/migrate-on-vercel-production.sh`),
   through Neon's unpooled connection. The initial database seed then creates missing plans and
   the initial ADMIN/PRO account. Reruns preserve changed passwords and plan configuration. See
@@ -56,7 +56,7 @@ API project (Production):
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | two different random values (`openssl rand -base64 48`) |
 | `TRUST_PROXY` | `true` (Vercel sets `X-Forwarded-For`) |
 | `COLLECTOR_MODE` | `http` |
-| `COLLECT_SECRET` | random value, also stored as a GitHub Actions secret |
+| `COLLECT_SECRET` | random value used by the local price-transfer/ingestion caller |
 
 Web project (Production):
 
@@ -66,7 +66,7 @@ Web project (Production):
 | `API_PROXY_TARGET` | `https://<api>.vercel.app` |
 | `INTERNAL_API_URL` | `https://<api>.vercel.app` (server-side rendering calls the API directly) |
 
-GitHub repository: variable `API_URL` = `https://<api>.vercel.app`, secret `COLLECT_SECRET`.
+No GitHub Actions collection secrets or API URL variable are needed.
 
 ## Set up GitHub automatic deployment
 
@@ -114,21 +114,14 @@ GitHub repository: variable `API_URL` = `https://<api>.vercel.app`, secret `COLL
 
 5. In Vercel, redeploy the API first, then the web project after environment setup.
    Check `https://<api>.vercel.app/api/v1/health`. Ensure production deployment protection
-   allows public requests to both projects, including calls to the API from the web proxy
-   and the price collection workflow.
+   allows requests to both projects, including calls to the API from the web proxy
+   and the authenticated local price-transfer CLI.
 
-6. Keep GitHub Actions for scheduled price collection. In **GitHub > Settings > Secrets and
-   variables > Actions**, add:
-
-   | Type | Name | Value |
-   |---|---|---|
-   | Variable | `API_URL` | API project's stable production origin |
-   | Secret | `COLLECT_SECRET` | Same value as the API's `COLLECT_SECRET` |
-
-   Run **Actions > Collect gold prices > Run workflow** once to populate the price history.
-   The existing workflow then collects prices automatically on its schedule.
-   No `VERCEL_TOKEN`, organization ID, or project ID is needed in GitHub; remove any
-   `VERCEL_*` deployment secrets added for the previous custom deployment setup if unused elsewhere.
+6. Collect prices using the local/Docker worker, then follow the
+   [Gold price-transfer guide](../api/docs/transfer-gold-prices.md) to populate/sync the hosted
+   price history. Do not configure scheduled or manual collection workflows in GitHub Actions.
+   Repository Actions variables/secrets `API_URL` and `COLLECT_SECRET` can be removed if unused
+   elsewhere; keep `COLLECT_SECRET` configured on the deployed API and local transfer caller.
 
 7. Open the web home page and verify prices, registration, login, refresh after reloading,
    and a transaction. Subsequent pushes or merges to `main` automatically deploy through
@@ -163,11 +156,9 @@ References: [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-g
 
 ## Known limits
 
-- **BTMC connection timeouts from Vercel:** deploy the API ingestion change before running the
-  updated collection workflow. Otherwise the old endpoint will not accept the new payload.
-  The workflow has separate fetch and submit steps so a runner-side source failure is distinct
-  from an API ingestion failure. It requires only `API_URL` and `COLLECT_SECRET`, as before.
-  If fetching also fails from GitHub, inspect that step's error; do not bypass source protections.
+- **BTMC connection timeouts from Vercel and GitHub Actions:** live collection runs locally;
+  sync the resulting prices through the authenticated import endpoint. No collection workflow
+  is enabled in CI. Imports preserve source timestamps and do not mark historical data fresh.
 - **NestJS 12 module loading:** if runtime logs show `ERR_REQUIRE_ESM` in
   `@nestjs/throttler` while requiring `@nestjs/common`, set the API project's Vercel
   `NODE_OPTIONS=--experimental-require-module` and redeploy. NestJS 12 is ESM-only;
@@ -178,7 +169,5 @@ References: [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-g
 - Cold starts: the first request after the API has been idle takes a few seconds.
 - Server-side rendering of the home page calls the API from Vercel's IPs, which share the
   per-IP public rate limit (`THROTTLE_PUBLIC_LIMIT`, 60/min by default).
-- GitHub scheduled workflows can start several minutes late, and GitHub disables them after
-  60 days without repository activity.
 - Preview deployments of the web project cannot log in: `WEB_ORIGIN` only allows the production origin.
 - Free tiers of Neon and Upstash have storage and request quotas; check their dashboards.

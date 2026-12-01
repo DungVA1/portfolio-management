@@ -26,6 +26,7 @@ with `npm run start:dev` (api) and `npm run dev` (web).
 ## Deployment
 
 api and web are deployed separately, each from its own image with its own environment (PLAN.md 4.5).
-The CI workflows build and test each image; deployment steps are not set up yet.
+The CI workflows build and test each image; they do not collect live prices. Collect locally
+and use the [Gold price-transfer guide](api/docs/transfer-gold-prices.md) to sync hosted prices.
 
 Free hosting on Vercel (Hobby, personal use): see [docs/deploy-vercel.md](docs/deploy-vercel.md).

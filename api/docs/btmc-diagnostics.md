@@ -13,8 +13,7 @@ It never writes prices and does not accept arbitrary destination URLs. It report
 - Fetch results for the homepage and historical endpoint with yesterday's Vietnam date.
 - Durations and nested error codes. No headers, bodies, secrets or arbitrary error messages.
 
-Only these files are needed for diagnostics; the pending runner-ingestion workaround can remain
-uncommitted:
+These files implement the diagnostics endpoint:
 
 ```sh
 git add api/src/collector/collector-http.module.ts \
