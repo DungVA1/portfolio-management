@@ -16,7 +16,8 @@ describe('auth', () => {
     const stamp = Date.now();
     const res = await t.http().post('/api/v1/auth/register').send({ email: ` New.User${stamp}@Example.Test `, password: 'correct-horse-battery' }).expect(201);
     expect(res.body.user.email).toBe(`new.user${stamp}@example.test`);
-    expect(res.body.expiresIn).toBe(900);
+    expect(Object.keys(res.body).sort()).toEqual(['accessToken', 'user']);
+    expect(Object.keys(res.body.user).sort()).toEqual(['createdAt', 'email', 'name', 'plan']);
     const cookie = cookieOf(res)!;
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
@@ -84,8 +85,9 @@ describe('auth', () => {
   it('GET /auth/me returns the user with entitlements (all unlocked while billing is off)', async () => {
     const u = await registerUser(t);
     const me = await t.http().get('/api/v1/auth/me').set('Authorization', u.auth).expect(200);
-    expect(me.body).toMatchObject({ email: u.email, entitlements: { plan: 'FREE', billingEnabled: false } });
-    expect(me.body.entitlements.features['alerts.price']).toEqual({ enabled: true, limit: null });
+    expect(me.body).toMatchObject({ email: u.email, plan: { code: 'FREE' }, entitlements: { billingEnabled: false } });
+    expect(Object.keys(me.body.entitlements.features).sort()).toEqual(['portfolio.banking', 'portfolio.crypto', 'portfolio.max_count', 'portfolio.max_transactions']);
+    expect(me.body.entitlements.features['portfolio.crypto']).toEqual({ enabled: true, limit: null });
     expect(me.body).not.toHaveProperty('passwordHash');
   });
 
@@ -93,8 +95,8 @@ describe('auth', () => {
     await t.http().get('/api/v1/auth/me').expect(401);
     await t.http().get('/api/v1/auth/me').set('Authorization', 'Bearer not-a-jwt').expect(401);
     const u = await registerUser(t);
-    const me = await t.http().get('/api/v1/auth/me').set('Authorization', u.auth).expect(200);
-    const forged = t.app.get(JwtService).sign({ sub: me.body.id, typ: 'access' }, { secret: t.env.JWT_REFRESH_SECRET });
+    await t.http().get('/api/v1/auth/me').set('Authorization', u.auth).expect(200);
+    const forged = t.app.get(JwtService).sign({ sub: t.app.get(JwtService).decode(u.token).sub, typ: 'access' }, { secret: t.env.JWT_REFRESH_SECRET });
     await t.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${forged}`).expect(401);
   });
 

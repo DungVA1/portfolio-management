@@ -250,7 +250,8 @@
     "portfolioCount": "{count} danh mục",
     "transactionCount": "{count} giao dịch",
     "unlimited": "Không giới hạn",
-    "noPlans": "Hiện chưa có gói nào khả dụng."
+    "noPlans": "Hiện chưa có gói nào khả dụng.",
+    "detailsUnavailable": "Hiện chưa tải được thông tin chi tiết của gói."
   },
   "account": {
     "title": "Tài khoản của bạn",
@@ -338,7 +339,7 @@
     "realisedPnl": "Lãi / lỗ đã thực hiện",
     "missingPrice": "Chưa có",
     "missingQuotesWarning": "Một số đồng đang giữ chưa có giá nhập tay và không xuất hiện trên biểu đồ tròn. Tỷ trọng chỉ tính các đồng đã có giá. Nhập giá bên dưới để hoàn tất định giá.",
-    "totalValue": "Tổng giá trị theo giá nhập tay",
+    "totalValue": "Tổng giá trị",
     "cryptoTimeline": "Giá trị nắm giữ theo từng đồng",
     "cryptoTimelineHint": "Mỗi đường thể hiện số lượng bạn nắm giữ tại thời điểm đó × giá thị trường gần nhất đã ghi nhận vào thời điểm đó. Giá trị thay đổi khi mua, bán hoặc giá thị trường thay đổi. Giá trị chưa xác định cho đến khi có giá thị trường đầu tiên.",
     "noQuoteHistory": "Nhập giá thị trường thủ công để bắt đầu lịch sử giá trị nắm giữ. Giao dịch và giá vốn mua trung bình vẫn hiển thị ở biểu đồ phía trên.",
@@ -362,6 +363,10 @@
     "marketPrice": "Giá thị trường mỗi coin",
     "heldQuantity": "Số lượng đang nắm giữ",
     "renamePortfolio": "Đổi tên",
-    "portfolioCapUpgrade": "Bạn đã đạt giới hạn danh mục của gói hiện tại. Hãy nâng cấp gói để tạo thêm danh mục."
+    "portfolioCapUpgrade": "Bạn đã đạt giới hạn danh mục của gói hiện tại. Hãy nâng cấp gói để tạo thêm danh mục.",
+    "currentPrice": "Giá hiện tại",
+    "averageBuyPrice": "Giá mua trung bình",
+    "pnl": "Lãi/lỗ",
+    "price": "Giá"
   }
 }

@@ -250,7 +250,8 @@
     "portfolioCount": "{count, plural, one {# portfolio} other {# portfolios}}",
     "transactionCount": "{count, plural, one {# transaction} other {# transactions}}",
     "unlimited": "Unlimited",
-    "noPlans": "No plans are available right now."
+    "noPlans": "No plans are available right now.",
+    "detailsUnavailable": "Plan details are unavailable right now."
   },
   "account": {
     "title": "Your account",
@@ -338,7 +339,7 @@
     "realisedPnl": "Realised profit / loss",
     "missingPrice": "Unavailable",
     "missingQuotesWarning": "Some holdings have no manual price. They are excluded from the pie chart, so its percentages describe only the priced holdings. Record a price below to complete the valuation.",
-    "totalValue": "Total manual value",
+    "totalValue": "Total value",
     "cryptoTimeline": "Holdings value by coin",
     "cryptoTimelineHint": "Each line shows the quantity you held at that time × the latest market quote recorded by that date. Purchases, sales and market-price changes update the value. Missing prices remain unavailable until the first recorded quote.",
     "noQuoteHistory": "Record a manual market quote to start the holding-value history. Your trades and average buy cost remain visible in the chart above.",
@@ -362,6 +363,10 @@
     "marketPrice": "Market price per coin",
     "heldQuantity": "Quantity held",
     "renamePortfolio": "Rename",
-    "portfolioCapUpgrade": "Your plan’s portfolio limit has been reached. Upgrade your plan to create more portfolios."
+    "portfolioCapUpgrade": "Your plan’s portfolio limit has been reached. Upgrade your plan to create more portfolios.",
+    "currentPrice": "Current price",
+    "averageBuyPrice": "Average buy price",
+    "pnl": "P&L",
+    "price": "Price"
   }
 }

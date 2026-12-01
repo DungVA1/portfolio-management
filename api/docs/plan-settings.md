@@ -4,7 +4,7 @@
 references a database `Plan` row. There is no admin site or public role/plan editing endpoint yet.
 Registration and profile updates cannot set these fields. No payment integration is added.
 
-The profile and avatar show the effective database plan name. The profile's Upgrade plan button
+The profile and avatar show the effective database plan name. The profile’s Your plan section also displays the current plan’s portfolio and per-portfolio transaction limits, using the same catalogue and presentation as the comparison cards (null limits display Unlimited). The profile's Upgrade plan button
 opens a comparison of active plans from authenticated `GET /plans`, including portfolio and
 per-portfolio transaction limits. Current-plan selection and all plan-change buttons are disabled;
 the comparison page states that upgrades are not available yet. Adding an active plan row also adds it to

@@ -5,14 +5,12 @@ import { renderWithIntl } from '@/test/render';
 import { PriceSummary } from './price-summary';
 
 const latest: LatestPrice = {
-  productCode: 'SJC_1L',
   source: 'btmc',
   buyPrice: '129500000',
   sellPrice: '136000000',
   buyPricePerChi: '12950000',
   sellPricePerChi: '13600000',
   spread: '6500000',
-  spreadPerChi: '650000',
   sourceUpdatedAt: '2026-11-27T09:37:00.000Z',
   lastCheckedAt: '2026-11-28T03:30:00.000Z',
   stale: false,

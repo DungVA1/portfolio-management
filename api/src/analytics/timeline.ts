@@ -77,6 +77,12 @@ export function buildTimeline(
   }
 
   const points = (granularity === 'daily' ? downsampleDaily(raw, (r) => r.t) : raw).map((r) => r.point);
+  return { points, markers: buildMarkers(ledger, from) };
+}
+
+/** Replay all prior trades so in-range markers retain their correct cost and holdings. */
+export function buildMarkers(txs: readonly LedgerTx[], from: Date | null): TimelineMarker[] {
+  const ledger = sortLedger(txs);
   const avgAtTx = new Map<string, Dec>();
   const holdingAfterTx = new Map<string, Dec>();
   let replayPos: Position = EMPTY_POSITION;
@@ -86,8 +92,8 @@ export function buildTimeline(
     holdingAfterTx.set(tx.id, after.quantityChi);
     replayPos = after;
   }
-  const markers = ledger
-    .filter((tx) => inRange(tx.occurredAt))
+  return ledger
+    .filter((tx) => from === null || tx.occurredAt >= from)
     .map((tx) => ({
       transactionId: tx.id,
       t: tx.occurredAt.toISOString(),
@@ -97,5 +103,4 @@ export function buildTimeline(
       avgCostPerChi: unitPrice(avgAtTx.get(tx.id)!),
       holdingChi: quantity(holdingAfterTx.get(tx.id)!),
     }));
-  return { points, markers };
 }

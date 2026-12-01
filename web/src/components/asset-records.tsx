@@ -67,7 +67,7 @@ export function CryptoTradesTable({
         },
         {
           key: 'price',
-          label: t('coinPrice'),
+          label: t('price'),
           align: 'right',
           render: (row) => renderMoney(formatVnd(row.price, locale)),
         },
@@ -92,7 +92,7 @@ export function CryptoTradesTable({
             {formatCoinQuantity(row.quantity, locale)} {row.symbol}
           </p>
           <p className="text-sm text-stone-600">
-            {t('coinPrice')}: {renderMoney(formatVnd(row.price, locale))}
+            {t('price')}: {renderMoney(formatVnd(row.price, locale))}
           </p>
           <p className="text-sm text-stone-600">
             {t('fee')}: {renderMoney(formatVnd(row.fee, locale))}

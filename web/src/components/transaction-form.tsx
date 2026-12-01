@@ -350,7 +350,13 @@ export function TransactionForm({
         <label htmlFor="tx-note" className="label">
           {t('tx.note')}
         </label>
-        <TextArea id="tx-note" rows={2} maxLength={500} className="input" {...form.register('note')} />
+        <Controller
+          name="note"
+          control={form.control}
+          render={({ field }) => (
+            <TextArea id="tx-note" rows={2} maxLength={500} className="input" {...field} />
+          )}
+        />
         {fieldError(errors.note?.message)}
       </div>
 

@@ -12,9 +12,7 @@ import type { CreateTransactionDto, UpdateTransactionDto } from './transaction.d
 
 export type TransactionDto = {
   id: string;
-  portfolioId: string;
   type: 'BUY' | 'SELL';
-  productCode: string;
   quantityChi: string;
   inputQuantity: string;
   inputUnit: 'CHI' | 'CAY' | 'GRAM';
@@ -22,15 +20,12 @@ export type TransactionDto = {
   totalAmount: string;
   occurredAt: string;
   note: string | null;
-  createdAt: string;
 };
 
 export function toTransactionDto(t: Transaction): TransactionDto {
   return {
     id: t.id,
-    portfolioId: t.portfolioId,
     type: t.type,
-    productCode: t.productCode,
     quantityChi: quantity(t.quantityChi),
     inputQuantity: quantity(t.inputQuantity),
     inputUnit: t.inputUnit,
@@ -38,7 +33,6 @@ export function toTransactionDto(t: Transaction): TransactionDto {
     totalAmount: money(dec(t.quantityChi).mul(dec(t.pricePerChi))),
     occurredAt: t.occurredAt.toISOString(),
     note: t.note,
-    createdAt: t.createdAt.toISOString(),
   };
 }
 

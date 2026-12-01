@@ -3,7 +3,6 @@ import type { Entitlements } from './api/types';
 import { resolveFeature } from './entitlements';
 
 const locked: Entitlements = {
-  plan: 'FREE',
   billingEnabled: true,
   features: { 'alerts.price': { enabled: false, limit: null }, 'analytics.basic': { enabled: true, limit: null } },
 };

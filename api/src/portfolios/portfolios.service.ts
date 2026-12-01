@@ -9,7 +9,6 @@ export type PortfolioDto = {
   id: string;
   name: string;
   assetType: AssetTypeCode;
-  createdAt: string;
   transactionCount: number;
 };
 
@@ -17,21 +16,18 @@ type Row = {
   id: string;
   name: string;
   assetType: AssetTypeCode;
-  createdAt: Date;
   _count: { transactions: number; cryptoTrades: number; deposits: number };
 };
 const select = {
   id: true,
   name: true,
   assetType: true,
-  createdAt: true,
   _count: { select: { transactions: true, cryptoTrades: true, deposits: true } },
 } as const;
 const toDto = (p: Row): PortfolioDto => ({
   id: p.id,
   name: p.name,
   assetType: p.assetType,
-  createdAt: p.createdAt.toISOString(),
   transactionCount: p._count.transactions + p._count.cryptoTrades + p._count.deposits,
 });
 

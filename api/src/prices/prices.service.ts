@@ -4,10 +4,9 @@ import { dec, money, type Dec } from '../common/decimal.js';
 import { AppException, ErrorCode } from '../common/errors.js';
 import { luongPriceToChi } from '../common/units.js';
 import type { CurrentPrice } from '../analytics/valuation.js';
-import type { PricePointLuong } from '../analytics/timeline.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { REDIS } from '../redis/redis.module.js';
-import { downsampleDaily, granularityFor, PRICE_RANGES, rangeStart, type Granularity, type PriceRange } from './price-range.js';
+import { downsampleDaily, granularityFor, PRICE_RANGES, rangeStart, type PriceRange } from './price-range.js';
 
 export const PRODUCTS = ['SJC_1L'] as const;
 export type ProductCode = (typeof PRODUCTS)[number];
@@ -24,14 +23,12 @@ const lastSuccessKey = (product: string) => `collector:last-success:${product}`;
 type StoredLatest = { source: string; buyPrice: string; sellPrice: string; sourceUpdatedAt: string };
 
 export type LatestPriceDto = {
-  productCode: string;
   source: string;
   buyPrice: string;
   sellPrice: string;
   buyPricePerChi: string;
   sellPricePerChi: string;
   spread: string;
-  spreadPerChi: string;
   sourceUpdatedAt: string;
   lastCheckedAt: string | null;
   stale: boolean;
@@ -40,9 +37,6 @@ export type LatestPriceDto = {
 type HistoryPoint = { t: string; buyPrice: string; sellPrice: string };
 
 export type PriceHistoryDto = {
-  productCode: string;
-  range: PriceRange;
-  granularity: Granularity;
   points: HistoryPoint[];
   previousPoint: HistoryPoint | null;
 };
@@ -67,14 +61,12 @@ export class PricesService {
     const buy = dec(row.buyPrice);
     const sell = dec(row.sellPrice);
     return {
-      productCode: product,
       source: row.source,
       buyPrice: money(buy),
       sellPrice: money(sell),
       buyPricePerChi: money(luongPriceToChi(buy)),
       sellPricePerChi: money(luongPriceToChi(sell)),
       spread: money(sell.minus(buy)),
-      spreadPerChi: money(luongPriceToChi(sell.minus(buy))),
       sourceUpdatedAt: row.sourceUpdatedAt,
       lastCheckedAt: lastCheckedAt?.toISOString() ?? null,
       stale: isStale(lastCheckedAt),
@@ -120,29 +112,8 @@ export class PricesService {
       return { points: sampled.map(toPoint), previousPoint: before ? toPoint(before) : null };
     });
     return {
-      productCode: product, range, granularity: granularityFor(range),
       points: history?.points ?? [], previousPoint: history?.previousPoint ?? null,
     };
-  }
-
-  /** Price points from `from` (plus the last one before it) for portfolio timelines. */
-  async pointsForTimeline(product: ProductCode, from: Date | null): Promise<PricePointLuong[]> {
-    const select = { buyPrice: true, sellPrice: true, sourceUpdatedAt: true } as const;
-    const [before, rows] = await Promise.all([
-      from
-        ? this.prisma.goldPrice.findFirst({
-            where: { productCode: product, sourceUpdatedAt: { lt: from } },
-            orderBy: { sourceUpdatedAt: 'desc' },
-            select,
-          })
-        : null,
-      this.prisma.goldPrice.findMany({
-        where: { productCode: product, ...(from ? { sourceUpdatedAt: { gte: from } } : {}) },
-        orderBy: { sourceUpdatedAt: 'asc' },
-        select,
-      }),
-    ]);
-    return [...(before ? [before] : []), ...rows].map((r) => ({ t: r.sourceUpdatedAt, buyPrice: dec(r.buyPrice), sellPrice: dec(r.sellPrice) }));
   }
 
   async lastStored(product: string, source: string): Promise<{ buyPrice: Dec; sellPrice: Dec } | null> {

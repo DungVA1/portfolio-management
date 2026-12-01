@@ -38,11 +38,7 @@ describe('transactions and portfolio analytics', () => {
       quantity: { chi: '9.0000', cay: '0.9000', gram: '33.7500' },
       averageCostPerChi: '12416666.67',
       costBasis: '111750000',
-      realisedPnl: '1750000',
-      valueAtSellPrice: '122400000',
       valueAtBuyPrice: '116550000',
-      spreadValue: '5850000',
-      unrealisedPnlAtSellPrice: '10650000',
       unrealisedPnlAtBuyPrice: '4800000',
     });
   });
@@ -92,12 +88,12 @@ describe('transactions and portfolio analytics', () => {
     expect(cleared.body.note).toBeNull();
   });
 
-  it('timeline returns value points and buy/sell markers', async () => {
+  it('timeline returns market prices and buy/sell markers', async () => {
     const recent = new Date(Date.now() - 2 * 86_400_000).toISOString();
     await post(tx('BUY', '1', 'CHI', '13000000', 'CHI', recent)).expect(201);
     const res = await t.http().get(`/api/v1/portfolios/${u.portfolioId}/timeline?range=7d`).set('Authorization', u.auth).expect(200);
     expect(res.body.markers).toEqual([expect.objectContaining({ type: 'BUY', quantityChi: '1.0000', pricePerChi: '13000000' })]);
-    expect(res.body.points.at(-1)).toMatchObject({ quantityChi: '1.0000', value: '13600000' });
+    expect(Object.keys(res.body).sort()).toEqual(['markers', 'previousPrice', 'prices']);
     expect(res.body.prices.length).toBeGreaterThan(0);
   });
 });

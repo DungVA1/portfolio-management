@@ -15,8 +15,15 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/auth/auth-context', () => ({ useAuth: () => auth }));
+vi.mock('@/lib/api/hooks', () => ({
+  usePlans: () => ({
+    data: [{ code: 'FREE', name: 'Free', maxPortfolios: 3, maxTransactionsPerPortfolio: 15 }],
+    isPending: false,
+    isError: false,
+  }),
+}));
 
-const me: User = { id: 'u1', email: 'dung@example.com', name: null, type: 'USER', createdAt: '2026-01-15T00:00:00.000Z' };
+const me: User = { email: 'dung@example.com', name: null, plan: { code: 'FREE', name: 'Free' }, createdAt: '2026-01-15T00:00:00.000Z' };
 
 function setup() {
   auth.user = me;

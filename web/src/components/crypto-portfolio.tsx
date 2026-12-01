@@ -24,6 +24,7 @@ import { useChartRange } from './charts/use-chart-range';
 import { CryptoPriceChart } from './charts/crypto-price-chart';
 import { CryptoValueChart } from './charts/crypto-value-chart';
 import { RangeFilter } from './range-filter';
+import { Stat, toneOf } from './stat';
 import { CryptoTradesTable } from './asset-records';
 import { PortfolioRecordsTable } from './portfolio-records-table';
 import { DateTimePicker } from './date-time-picker';
@@ -242,14 +243,9 @@ export function CryptoPortfolio({ id }: { id: string }) {
   const atCap = cap != null && (view.data?.trades.length ?? 0) >= cap;
   const details = useCallback(
     (c: CryptoCoin) => [
-      `${t('coinKey')}: ${c.coinKey}`,
       `${tx('quantity')}: ${formatCoinQuantity(c.quantity, locale)} ${c.symbol}`,
-      `${t('coinPrice')}: ${c.quote ? formatVnd(c.quote.price, locale) : t('missingPrice')}`,
-      `${t('quoteDate')}: ${c.quote ? formatDateTime(c.quote.observedAt, locale) : t('missingPrice')}`,
-      `${t('coinValue')}: ${c.value == null ? t('missingPrice') : formatVnd(c.value, locale)}`,
-      `${t('costBasis')}: ${formatVnd(c.costBasis, locale)}`,
-      `${t('unrealisedPnl')}: ${c.unrealisedPnl == null ? t('missingPrice') : formatVnd(c.unrealisedPnl, locale)}`,
-      `${t('realisedPnl')}: ${formatVnd(c.realisedPnl, locale)}`,
+      `${t('totalValue')}: ${c.value == null ? t('missingPrice') : formatVnd(c.value, locale)}`,
+      `${t('currentPrice')}: ${c.quote ? formatVnd(c.quote.price, locale) : t('missingPrice')}`,
     ],
     [t, tx, locale],
   );
@@ -282,15 +278,51 @@ export function CryptoPortfolio({ id }: { id: string }) {
       onDelete={() => write.mutateAsync({ path: `${base}/quotes/${quote.id}`, method: 'DELETE' })}
     />
   );
+  const costCell = (coin: CryptoCoin) => (
+    <>
+      <div className="font-semibold">{renderMoney(formatVnd(coin.costBasis, locale))}</div>
+      <div className="text-xs font-normal text-stone-500">
+        {t('averageBuyPrice')}: {renderMoney(formatVnd(coin.averageCost, locale))}
+      </div>
+    </>
+  );
+  const valueCell = (coin: CryptoCoin) => (
+    <>
+      <div className="font-semibold">
+        {coin.value === null ? t('missingPrice') : renderMoney(formatVnd(coin.value, locale))}
+      </div>
+      <div className="text-xs font-normal text-stone-500">
+        {t('currentPrice')}:{' '}
+        {coin.quote ? renderMoney(formatVnd(coin.quote.price, locale)) : t('missingPrice')}
+      </div>
+    </>
+  );
+  const pnlCell = (coin: CryptoCoin) => {
+    const tone = toneOf(coin.unrealisedPnl);
+    return (
+      <span
+        className={
+          tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-red-700' : undefined
+        }
+      >
+        {coin.unrealisedPnl === null ? t('missingPrice') : renderMoney(formatVnd(coin.unrealisedPnl, locale))}
+      </span>
+    );
+  };
   return (
     <div className="space-y-6">
-      <Section className="card space-y-3">
-        <h2 className="text-lg font-semibold">{t('cryptoAllocation')}</h2>
-        <p className="text-sm text-stone-600">{t('cryptoChartHint')}</p>
-        <p className="text-lg font-semibold">
-          {t('totalValue')}:{' '}
-          {v.totalValue === null ? t('missingPrice') : renderMoney(formatVnd(v.totalValue, locale))}
-        </p>
+      <Section className="card space-y-4" aria-label={t('cryptoAllocation')}>
+        <dl>
+          <Stat
+            size="lg"
+            label={t('totalValue')}
+            value={
+              v.totalValue === null
+                ? t('missingPrice')
+                : renderMoney(formatVnd(v.totalValue, locale), { smallUnit: true })
+            }
+          />
+        </dl>
         {v.coins.some((c) => c.value === null) && <WarningBanner>{t('missingQuotesWarning')}</WarningBanner>}
         <AllocationChart
           title={t('cryptoAllocation')}
@@ -323,62 +355,32 @@ export function CryptoPortfolio({ id }: { id: string }) {
                 align: 'right',
                 render: (c) => formatCoinQuantity(c.quantity, locale),
               },
-              {
-                key: 'price',
-                label: t('coinPrice'),
-                align: 'right',
-                render: (c) =>
-                  c.quote ? (
-                    <>
-                      {renderMoney(formatVnd(c.quote.price, locale))}
-                      <div className="text-xs text-stone-500">
-                        {formatDateTime(c.quote.observedAt, locale)}
-                      </div>
-                    </>
-                  ) : (
-                    t('missingPrice')
-                  ),
-              },
-              {
-                key: 'cost',
-                label: t('costBasis'),
-                align: 'right',
-                render: (c) => renderMoney(formatVnd(c.costBasis, locale)),
-              },
-              {
-                key: 'value',
-                label: t('coinValue'),
-                align: 'right',
-                strong: true,
-                render: (c) =>
-                  c.value === null ? t('missingPrice') : renderMoney(formatVnd(c.value, locale)),
-              },
-              {
-                key: 'unrealised',
-                label: t('unrealisedPnl'),
-                align: 'right',
-                render: (c) =>
-                  c.unrealisedPnl === null
-                    ? t('missingPrice')
-                    : renderMoney(formatVnd(c.unrealisedPnl, locale)),
-              },
-              {
-                key: 'realised',
-                label: t('realisedPnl'),
-                align: 'right',
-                render: (c) => renderMoney(formatVnd(c.realisedPnl, locale)),
-              },
+              { key: 'cost', label: t('costBasis'), align: 'right', render: costCell },
+              { key: 'value', label: t('totalValue'), align: 'right', render: valueCell },
+              { key: 'pnl', label: t('pnl'), align: 'right', render: pnlCell },
             ]}
             mobile={(c) => (
               <>
                 <h3 className="text-sm font-semibold">{c.symbol}</h3>
-                <div className="mt-2 space-y-1 text-sm text-stone-600">
-                  {details(c).map((detail, index) => (
-                    <p className="break-words" key={index}>
-                      {detail}
-                    </p>
-                  ))}
-                </div>
+                <p className="break-all text-xs text-stone-500">{c.coinKey}</p>
+                <dl className="mt-2 space-y-2 text-sm">
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                    <dt>{tx('quantity')}</dt>
+                    <dd>{formatCoinQuantity(c.quantity, locale)}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                    <dt>{t('costBasis')}</dt>
+                    <dd className="text-right">{costCell(c)}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                    <dt>{t('totalValue')}</dt>
+                    <dd className="text-right">{valueCell(c)}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                    <dt>{t('pnl')}</dt>
+                    <dd>{pnlCell(c)}</dd>
+                  </div>
+                </dl>
               </>
             )}
           />
@@ -389,7 +391,6 @@ export function CryptoPortfolio({ id }: { id: string }) {
           <h2 className="text-lg font-semibold">{t('cryptoPriceChart')}</h2>
           <RangeFilter value={range} onChange={setRange} />
         </div>
-        <p className="text-sm text-stone-600">{t('cryptoPriceHint')}</p>
         <CryptoPriceChart
           series={v.series}
           quotes={v.quotes}
@@ -399,7 +400,6 @@ export function CryptoPortfolio({ id }: { id: string }) {
           timeRange={chartBounds}
         />
         <h2 className="pt-2 text-lg font-semibold">{t('cryptoTimeline')}</h2>
-        <p className="text-sm text-stone-600">{t('cryptoTimelineHint')}</p>
         <CryptoValueChart
           series={v.series}
           trades={v.trades}
@@ -495,7 +495,7 @@ export function CryptoPortfolio({ id }: { id: string }) {
                   { key: 'coin', label: t('coin'), render: (quote) => quote.coinKey },
                   {
                     key: 'price',
-                    label: t('coinPrice'),
+                    label: t('price'),
                     align: 'right',
                     render: (quote) => renderMoney(formatVnd(quote.price, locale)),
                   },

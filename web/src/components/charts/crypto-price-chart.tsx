@@ -18,6 +18,7 @@ import {
   type SyncProps,
 } from './chart-theme';
 import { hoveredTime, lastAtOrBefore } from './point-at';
+import { cryptoHoldingRows } from './crypto-tooltip';
 
 /** Recorded market quotes and weighted average cost, with every trade at its execution price. */
 export function CryptoPriceChart({
@@ -76,14 +77,17 @@ export function CryptoPriceChart({
       lastAtOrBefore(byCoin.get(coinKey) ?? [], time, (quote) => Date.parse(quote.observedAt));
     const tradeRows = (trade: CryptoTrade) => {
       const quote = quoteAt(trade.coinKey, Date.parse(trade.occurredAt));
+      const coin = series.find((coin) => coin.coinKey === trade.coinKey);
+      const position = lastAtOrBefore(coin?.points ?? [], Date.parse(trade.occurredAt), (point) =>
+        Date.parse(point.t),
+      );
       return [
-        `${tx(trade.type)} · ${trade.symbol} · ${trade.coinKey}`,
         formatDateTime(trade.occurredAt, locale),
+        `${tx(trade.type)} · ${trade.symbol} · ${trade.coinKey}`,
         `${tx('quantity')}: ${formatCoinQuantity(trade.quantity, locale)} ${trade.symbol}`,
         `${t('tradeExecutionPrice')}: ${formatVnd(trade.price, locale)}`,
-        `${t('fee')}: ${formatVnd(trade.fee, locale)}`,
-        `${t('marketPrice')}: ${quote ? formatVnd(quote.price, locale) : t('missingPrice')}`,
-        quote ? `${t('quoteDate')}: ${formatDateTime(quote.observedAt, locale)}` : t('unpricedTrade'),
+        `${t('totalValue')}: ${position?.value == null ? t('missingPrice') : formatVnd(position.value, locale)}`,
+        ...(!quote ? [t('unpricedTrade')] : []),
       ];
     };
     const lines = series.flatMap((coin, index) => {
@@ -166,14 +170,12 @@ export function CryptoPriceChart({
             const quote = quoteAt(coin.coinKey, time);
             const position = lastAtOrBefore(coin.points, time, (point) => Date.parse(point.t));
             if (!quote && !position) return [];
-            return [
-              `${coin.symbol} · ${coin.coinKey}`,
-              `${t('marketPrice')}: ${quote ? formatVnd(quote.price, locale) : t('missingPrice')}`,
-              ...(quote
-                ? [`${t('quoteDate')}: ${formatDateTime(quote.observedAt, locale)}`]
-                : [t('unpricedTrade')]),
-              `${t('averageBuyCost')}: ${position?.averageCost != null ? formatVnd(position.averageCost, locale) : t('missingPrice')}`,
-            ];
+            return cryptoHoldingRows(coin, position, quote?.price, locale, {
+              totalValue: t('totalValue'),
+              currentPrice: t('currentPrice'),
+              averageBuyPrice: t('averageBuyPrice'),
+              missingPrice: t('missingPrice'),
+            });
           });
           return rows.length
             ? moneyRichText([formatDateTime(new Date(time), locale), ...rows].join('\n'))

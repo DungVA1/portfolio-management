@@ -42,39 +42,53 @@ export function maturityDate(start: Date, value: number, unit: 'MONTHS' | 'DAYS'
   return end;
 }
 
-export function depositDto(d: BankDeposit) {
+export function depositProjection(
+  d: Pick<BankDeposit, 'principal' | 'annualRate' | 'currency' | 'depositDate' | 'maturityDate'>,
+) {
   const days = Math.round((d.maturityDate.getTime() - d.depositDate.getTime()) / 86400000);
   const interest = dec(d.principal).mul(dec(d.annualRate)).div(100).mul(days).div(365);
   const scale = currencyScale(d.currency);
   return {
-    ...d,
-    principal: toFixed(d.principal, 4),
-    annualRate: toFixed(d.annualRate, 4),
-    depositDate: d.depositDate.toISOString().slice(0, 10),
-    maturityDate: d.maturityDate.toISOString().slice(0, 10),
-    createdAt: d.createdAt.toISOString(),
-    days,
     projectedInterest: toFixed(interest, scale),
     maturityAmount: toFixed(dec(d.principal).plus(interest), scale),
   };
 }
 
+export function depositDto(d: BankDeposit) {
+  return {
+    id: d.id,
+    label: d.label,
+    bankCode: d.bankCode,
+    bankName: d.bankName,
+    currency: d.currency,
+    termValue: d.termValue,
+    termUnit: d.termUnit,
+    principal: toFixed(d.principal, 4),
+    annualRate: toFixed(d.annualRate, 4),
+    depositDate: d.depositDate.toISOString().slice(0, 10),
+    maturityDate: d.maturityDate.toISOString().slice(0, 10),
+    ...depositProjection(d),
+  };
+}
+
 export function tradeDto(t: CryptoTrade) {
   return {
-    ...t,
+    id: t.id,
+    coinKey: t.coinKey,
+    symbol: t.symbol,
+    type: t.type,
     quantity: toFixed(t.quantity, 12),
     price: toFixed(t.price, 8),
     fee: toFixed(t.fee, 4),
     occurredAt: t.occurredAt.toISOString(),
-    createdAt: t.createdAt.toISOString(),
   };
 }
 export function quoteDto(q: CryptoQuote) {
   return {
-    ...q,
+    id: q.id,
+    coinKey: q.coinKey,
     price: toFixed(q.price, 8),
     observedAt: q.observedAt.toISOString(),
-    createdAt: q.createdAt.toISOString(),
   };
 }
 
@@ -124,8 +138,7 @@ export function cryptoView(trades: CryptoTrade[], quotes: CryptoQuote[]) {
       quantity: toFixed(p.held, 12),
       costBasis: toFixed(p.cost, 0),
       averageCost: toFixed(p.averageCost, 8),
-      realisedPnl: toFixed(p.realised, 0),
-      quote: quote ? quoteDto(quote) : null,
+      quote: quote ? { price: toFixed(quote.price, 8) } : null,
       value: value === null ? null : toFixed(value, 0),
       unrealisedPnl: value === null ? null : toFixed(value.minus(p.cost), 0),
     };
@@ -160,11 +173,8 @@ export function cryptoView(trades: CryptoTrade[], quotes: CryptoQuote[]) {
           quote = ownQuotes[quoteIndex++];
         return {
           t: new Date(t).toISOString(),
-          quantity: toFixed(position.held, 12),
-          costBasis: toFixed(position.cost, 0),
           averageCost: position.held.isZero() ? null : toFixed(position.averageCost, 8),
           marketPrice: quote ? toFixed(quote.price, 8) : null,
-          marketObservedAt: quote?.observedAt.toISOString() ?? null,
           value: position.held.isZero()
             ? '0'
             : quote
@@ -176,7 +186,6 @@ export function cryptoView(trades: CryptoTrade[], quotes: CryptoQuote[]) {
   });
   const missing = coins.some((c) => c.value === null);
   return {
-    currency: 'VND',
     coins,
     series,
     totalValue: missing

@@ -92,6 +92,13 @@ export class AuthClient {
     }
   }
 
+  /** Keep header/profile state aligned after an explicit /me refresh. Ignore an old session's response. */
+  syncUser(user: User): void {
+    if (this.snapshot.status === 'authenticated' && this.snapshot.user?.email === user.email) {
+      this.setSnapshot({ status: 'authenticated', user });
+    }
+  }
+
   /** Only the display name is editable (the email is the login identity). */
   async updateProfile(name: string | null): Promise<User> {
     const user = await this.request<User>('/auth/me', { method: 'PATCH', body: { name } });

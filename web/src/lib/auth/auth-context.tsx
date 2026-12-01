@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { clientEnv } from '@/env';
+import { meQueryOptions } from '@/lib/api/me-query';
 import type { User } from '@/lib/api/types';
 import { AuthClient, type AuthStatus } from './auth-client';
 
@@ -39,6 +40,14 @@ export function AuthProvider({ children, client: injected }: { children: ReactNo
     void client.init();
   }, [client]);
 
+  useEffect(() => {
+    if (snapshot.status === 'authenticated') {
+      void queryClient.prefetchQuery(meQueryOptions(client));
+    } else if (snapshot.status === 'anonymous') {
+      queryClient.clear();
+    }
+  }, [client, queryClient, snapshot.status]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status: snapshot.status,
@@ -52,10 +61,14 @@ export function AuthProvider({ children, client: injected }: { children: ReactNo
       },
       updateProfile: async (name) => {
         const user = await client.updateProfile(name);
-        await queryClient.invalidateQueries({ queryKey: ['me'] });
+        await queryClient.invalidateQueries({ queryKey: ['me'], refetchType: 'all' });
         return user;
       },
-      changePassword: (currentPassword, newPassword) => client.changePassword(currentPassword, newPassword),
+      changePassword: async (currentPassword, newPassword) => {
+        const user = await client.changePassword(currentPassword, newPassword);
+        await queryClient.invalidateQueries({ queryKey: ['me'], refetchType: 'all' });
+        return user;
+      },
     }),
     [client, queryClient, snapshot],
   );

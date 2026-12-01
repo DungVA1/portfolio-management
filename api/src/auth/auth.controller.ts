@@ -5,9 +5,11 @@ import { ENV } from '../config/env.module.js';
 import type { Env } from '../config/env.js';
 import { durationToMs } from '../common/duration.js';
 import { AppException, ErrorCode } from '../common/errors.js';
+import { entitlementsDto } from '../entitlements/entitlements-response.js';
 import { AuthRateLimit } from '../common/throttle.js';
 import { ChangePasswordDto, CredentialsDto, UpdateProfileDto } from './auth.dto.js';
 import { AuthService, type AuthResult } from './auth.service.js';
+import { sessionUserDto } from './auth-response.js';
 import { CurrentUser, type AuthUser } from './current-user.js';
 import { Public } from './public.decorator.js';
 
@@ -62,14 +64,18 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Get('me')
-  me(@CurrentUser() user: AuthUser) {
-    return this.auth.me(user.id);
+  async me(@CurrentUser() user: AuthUser) {
+    const result = await this.auth.me(user.id);
+    return {
+      ...sessionUserDto(result),
+      entitlements: entitlementsDto(result.entitlements),
+    };
   }
 
   @ApiBearerAuth()
   @Patch('me')
-  updateMe(@CurrentUser() user: AuthUser, @Body() body: UpdateProfileDto) {
-    return this.auth.updateProfile(user.id, body.name);
+  async updateMe(@CurrentUser() user: AuthUser, @Body() body: UpdateProfileDto) {
+    return sessionUserDto(await this.auth.updateProfile(user.id, body.name));
   }
 
   /** Bearer + refresh cookie: the response carries a new refresh cookie for this device. */
@@ -91,7 +97,7 @@ export class AuthController {
       maxAge: durationToMs(this.env.JWT_REFRESH_TTL),
     });
     res.setHeader('Cache-Control', 'no-store');
-    return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
+    return { accessToken: result.accessToken, user: sessionUserDto(result.user) };
   }
 
   private clearCookie(res: Response) {

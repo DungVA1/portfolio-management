@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth/auth-context';
+import { meQueryOptions } from './me-query';
 import type {
-  Me,
+  AvailablePlan,
   Portfolio,
   PortfolioSummary,
   PriceRange,
@@ -14,9 +15,9 @@ import type {
 } from './types';
 
 export const queryKeys = {
+  plans: ['plans'] as const,
   me: ['me'] as const,
   summary: ['summary'] as const,
-  portfolios: ['portfolios'] as const,
   portfolio: (id: string) => ['portfolio', id] as const,
   portfolioSummary: (id: string) => ['portfolio', id, 'summary'] as const,
   timeline: (id: string, range: PriceRange) => ['portfolio', id, 'timeline', range] as const,
@@ -30,8 +31,16 @@ function useAuthedQueryEnabled(): boolean {
 export function useMe() {
   const { client } = useAuth();
   return useQuery({
-    queryKey: queryKeys.me,
-    queryFn: () => client.request<Me>('/auth/me'),
+    ...meQueryOptions(client),
+    enabled: useAuthedQueryEnabled(),
+  });
+}
+
+export function usePlans() {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.plans,
+    queryFn: () => client.request<AvailablePlan[]>('/plans'),
     enabled: useAuthedQueryEnabled(),
   });
 }
@@ -90,7 +99,6 @@ export function useTransactionMutations(portfolioId: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId] }),
       queryClient.invalidateQueries({ queryKey: queryKeys.summary }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.portfolios }),
     ]);
   };
 
@@ -121,15 +129,6 @@ export function useTransactionMutations(portfolioId: string) {
   return { create, update, remove };
 }
 
-export function usePortfolios() {
-  const { client } = useAuth();
-  return useQuery({
-    queryKey: queryKeys.portfolios,
-    queryFn: () => client.request<Portfolio[]>('/portfolios'),
-    enabled: useAuthedQueryEnabled(),
-  });
-}
-
 export function useAssetQuery<T>(id: string, resource: string) {
   const { client } = useAuth();
   return useQuery({
@@ -139,12 +138,12 @@ export function useAssetQuery<T>(id: string, resource: string) {
   });
 }
 
-export function useBanks() {
+export function useBanks(enabled = true) {
   const { client } = useAuth();
   return useQuery({
     queryKey: ['banks'],
     queryFn: () => client.request<import('./types').Bank[]>('/banks'),
-    enabled: useAuthedQueryEnabled(),
+    enabled: useAuthedQueryEnabled() && enabled,
   });
 }
 
@@ -165,7 +164,6 @@ export function usePortfolioWrite() {
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['portfolio'] }),
-        qc.invalidateQueries({ queryKey: queryKeys.portfolios }),
         qc.invalidateQueries({ queryKey: queryKeys.summary }),
       ]);
     },

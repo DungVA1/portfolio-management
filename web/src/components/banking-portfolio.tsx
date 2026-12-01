@@ -16,9 +16,24 @@ import { DepositsTable } from './asset-records';
 import { Select } from './select';
 import { AmountField, CheckboxOption, Field } from './asset-fields';
 import { EmptyState, ErrorState, LoadingState } from './states';
+import { renderMoney } from './money-amount';
 
 const CURRENCIES = ['VND', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'SGD', 'CHF', 'CNY'];
 const TERMS = [1, 3, 6, 12, 18, 24];
+
+/** Sum the API's rounded maturity amounts exactly, without floating-point arithmetic. */
+function totalMaturityAmount(amounts: readonly string[]): string {
+  const scale = amounts.reduce((max, amount) => Math.max(max, amount.split('.')[1]?.length ?? 0), 0);
+  const factor = 10n ** BigInt(scale);
+  const total = amounts.reduce((sum, amount) => {
+    const [whole = '0', fraction = ''] = amount.split('.');
+    return sum + BigInt(whole) * factor + BigInt(fraction.padEnd(scale, '0') || '0');
+  }, 0n);
+  return scale === 0
+    ? total.toString()
+    : `${total / factor}.${(total % factor).toString().padStart(scale, '0')}`;
+}
+
 function calendarMaturity(start: string, value: number, unit: string): string {
   const d = new Date(`${start}T00:00:00Z`);
   if (!Number.isFinite(d.getTime()) || !Number.isInteger(value) || value < 1 || value > 36500) return '';
@@ -215,7 +230,6 @@ function DepositForm({
           </CheckboxOption>
         </div>
       </div>
-      <p className="text-sm text-stone-600">{t('interestMethod')}</p>
       <div className="flex gap-2">
         <Button variant="primary" disabled={busy}>
           {t('save')}
@@ -233,9 +247,9 @@ export function BankingPortfolio({ id }: { id: string }) {
   const locale = useLocale();
   const errorMessage = useErrorMessage();
   const deposits = useAssetQuery<Deposit[]>(id, 'deposits');
-  const banks = useBanks();
   const write = usePortfolioWrite();
   const [editing, setEditing] = useState<Deposit | 'new' | null>(null);
+  const banks = useBanks(editing !== null);
   const [activeDepositId, setActiveDepositId] = useState<string | null>(null);
   const { limit } = useEntitlements();
   const cap = limit('portfolio.max_transactions');
@@ -261,7 +275,7 @@ export function BankingPortfolio({ id }: { id: string }) {
         .filter((deposit) => deposit.currency === currency)
         .map((deposit) => ({
           id: deposit.id,
-          name: `${deposit.bankName} · ${deposit.label} (${deposit.id.slice(-6)})`,
+          name: `${deposit.bankName} · ${deposit.label}`,
           value: deposit.maturityAmount,
           details: details(deposit),
         })),
@@ -271,23 +285,36 @@ export function BankingPortfolio({ id }: { id: string }) {
   if (deposits.isError)
     return <ErrorState message={errorMessage(deposits.error)} onRetry={() => deposits.refetch()} />;
   const rows = deposits.data;
+  const currencyGroups = allocations.length ? allocations : [{ currency: 'VND', slices: [] }];
   return (
     <div className="space-y-6">
-      <Section className="card space-y-3">
+      <Section className="card space-y-3" aria-label={t('depositAllocation')}>
         <h2 className="text-lg font-semibold">{t('depositAllocation')}</h2>
-        <p className="text-sm text-stone-600">{t('bankChartHint')}</p>
-        {allocations.length > 1 && <p className="text-sm">{t('separateCurrencies')}</p>}
-        {!allocations.length && <EmptyState>{t('noDeposits')}</EmptyState>}
-        <div className={`grid min-w-0 grid-cols-1 gap-6 ${allocations.length > 1 ? 'md:grid-cols-2' : ''}`}>
-          {allocations.map(({ currency, slices }) => (
+        <div className={`grid min-w-0 grid-cols-1 gap-6 ${currencyGroups.length > 1 ? 'md:grid-cols-2' : ''}`}>
+          {currencyGroups.map(({ currency, slices }) => (
             <div key={currency} className="min-w-0">
               <h3 className="font-semibold">{currency}</h3>
-              <AllocationChart
-                title={`${t('depositAllocation')} (${currency})`}
-                slices={slices}
-                activeSliceId={activeDepositId}
-                onChartEnter={() => setActiveDepositId(null)}
-              />
+              <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                  {t('totalValue')}
+                </dt>
+                <dd className="min-w-0 break-words text-2xl font-semibold tabular-nums text-stone-900">
+                  {renderMoney(
+                    formatMoney(totalMaturityAmount(slices.map((slice) => slice.value)), currency, locale),
+                    { smallUnit: true },
+                  )}
+                </dd>
+              </dl>
+              {slices.length ? (
+                <AllocationChart
+                  title={`${t('depositAllocation')} (${currency})`}
+                  slices={slices}
+                  activeSliceId={activeDepositId}
+                  onChartEnter={() => setActiveDepositId(null)}
+                />
+              ) : (
+                <EmptyState>{t('noDeposits')}</EmptyState>
+              )}
             </div>
           ))}
         </div>
@@ -349,9 +376,6 @@ export function BankingPortfolio({ id }: { id: string }) {
         ) : (
           <EmptyState>{t('noDeposits')}</EmptyState>
         )}
-        <p className="text-xs text-stone-500">
-          {t('interestMethod')} {t('projectionNotice')}
-        </p>
       </Section>
     </div>
   );

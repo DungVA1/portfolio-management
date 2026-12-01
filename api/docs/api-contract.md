@@ -4,6 +4,9 @@ Base URL: `<API_URL>/api/v1`. JSON in and out. Swagger UI at `/api/docs` (not in
 
 Conventions:
 
+- Responses use explicit field allowlists for the current UI. Database ownership, audit metadata,
+  repeated request context and unused analytics are not serialized. Internal collection/transfer and
+  health endpoints retain their operational contracts. Deploy API and web changes together.
 - **Money and quantities are decimal strings** (for example `"136000000"`, `"2.5000"`), never floats.
   Clients may convert to `Number` for charts only.
 - Gold prices from the source are **VND per luong** (`buyPrice`, `sellPrice`). Fields ending in
@@ -50,14 +53,12 @@ Conventions:
 
 ```json
 {
-  "productCode": "SJC_1L",
   "source": "btmc",
   "buyPrice": "129500000",
   "sellPrice": "136000000",
   "buyPricePerChi": "12950000",
   "sellPricePerChi": "13600000",
   "spread": "6500000",
-  "spreadPerChi": "650000",
   "sourceUpdatedAt": "2026-11-27T09:37:00.000Z",
   "lastCheckedAt": "2026-11-28T03:30:00.000Z",
   "stale": false
@@ -73,13 +74,10 @@ of each day (Vietnam time). `Cache-Control: public, max-age=300`.
 
 ```json
 {
-  "productCode": "SJC_1L",
-  "range": "30d",
-  "granularity": "raw",
   "points": [{ "t": "2026-11-27T09:37:00.000Z", "buyPrice": "129500000", "sellPrice": "136000000" }]
 }
 ```
-`granularity` is `raw` or `daily`. Points are sorted by `t` ascending.
+Points are sorted by `t` ascending; range and downsampling follow the request.
 The response also includes `previousPoint` (same shape as a point, or `null`): the last actual quote before the requested window. Charts use it to draw the entering line clipped at the boundary; it is excluded from the in-range `points` and high/low statistics. For `all`, it is `null`. Portfolio timelines forward it as `previousPrice`.
 
 ## Scheduled price ingestion
@@ -172,33 +170,38 @@ Login, register and refresh have a stricter rate limit (default 10 per minute pe
 | `GET /entitlements` | Bearer | `200 Entitlements` |
 
 ```ts
-type User = { id: string; email: string; name: string | null; type: 'USER' | 'ADMIN'; plan: { code: string; name: string }; createdAt: string };
-type AuthResponse = { accessToken: string; expiresIn: number /* seconds */; user: User };
+type User = { email: string; name: string | null; plan: { code: string; name: string }; createdAt: string };
+type AuthResponse = { accessToken: string; user: User };
 type Entitlements = {
-  plan: string;              // "FREE", "PRO", ...
-  planName: string;          // display name from the effective database Plan
   billingEnabled: boolean;   // false enables boolean features; database plan limits still apply
   features: Record<FeatureKey, { enabled: boolean; limit: number | null }>; // null = unlimited
 };
 type Me = User & { entitlements: Entitlements };
 type FeatureKey =
-  | 'portfolio.max_count' | 'portfolio.max_transactions' | 'portfolio.export_csv'
-  | 'analytics.basic' | 'analytics.advanced' | 'prices.history_full'
-  | 'alerts.price' | 'ai.advisor';
+  | 'portfolio.crypto' | 'portfolio.banking'
+  | 'portfolio.max_count' | 'portfolio.max_transactions';
 ```
+
+Only capability grants currently consumed by the UI are returned. The API keeps its full
+policy matrix internally for authorization, including capabilities omitted from these responses.
+
+The web app fetches `/auth/me` once after login or session restoration and shares the cached result
+across screens. It explicitly refreshes after profile/password changes (and future plan changes),
+syncs header/profile data and clears authenticated caches on logout. Navigation, idle time,
+window focus and network reconnect do not trigger additional profile requests.
 
 ## Portfolios and transactions (Bearer)
 
 ```ts
-type Portfolio = { id: string; name: string; assetType: 'GOLD'; createdAt: string; transactionCount: number };
+type Portfolio = { id: string; name: string; assetType: 'GOLD' | 'CRYPTO' | 'BANKING'; transactionCount: number };
 type Transaction = {
-  id: string; portfolioId: string; type: 'BUY' | 'SELL'; productCode: 'SJC_1L';
+  id: string; type: 'BUY' | 'SELL';
   quantityChi: string;     // normalised
   inputQuantity: string;   // as typed
   inputUnit: 'CHI' | 'CAY' | 'GRAM';
   pricePerChi: string;     // VND per chi
   totalAmount: string;     // quantityChi * pricePerChi, VND
-  occurredAt: string; note: string | null; createdAt: string;
+  occurredAt: string; note: string | null;
 };
 type TransactionInput = {
   type: 'BUY' | 'SELL';
@@ -228,21 +231,15 @@ request fails with `422 INSUFFICIENT_QUANTITY` and nothing is saved.
 
 ```ts
 type PortfolioSummary = {
-  portfolioId: string; name: string; assetType: 'GOLD'; productCode: 'SJC_1L';
+  name: string;
   transactionCount: number;
   quantity: { chi: string; cay: string; gram: string };
-  averageCostPerChi: string;           // weighted average, "0" when nothing is held
-  costBasis: string;                   // quantityChi * averageCostPerChi
-  realisedPnl: string;
-  price: { buyPricePerChi: string; sellPricePerChi: string; sourceUpdatedAt: string; stale: boolean } | null;
-  // the fields below are null when price is null
-  valueAtSellPrice: string | null;     // primary value
-  valueAtBuyPrice: string | null;      // what you get by selling back
-  spreadValue: string | null;          // valueAtSellPrice - valueAtBuyPrice
-  unrealisedPnlAtSellPrice: string | null;
+  averageCostPerChi: string;
+  costBasis: string;
+  price: { buyPricePerChi: string; sourceUpdatedAt: string; stale: boolean } | null;
+  valueAtBuyPrice: string | null; // held gold valued at the current dealer buyback price
   unrealisedPnlAtBuyPrice: string | null;
-  unrealisedPnlPctAtSellPrice: string | null; // percent of costBasis, null when costBasis is 0
-  unrealisedPnlPctAtBuyPrice: string | null;
+  unrealisedPnlPctAtBuyPrice: string | null; // null when cost basis is zero
 };
 ```
 Money is rounded to 0 decimals (VND), average cost to 2 decimals, quantities to 4 decimals, percents to 2 decimals (half up).
@@ -251,28 +248,27 @@ Money is rounded to 0 decimals (VND), average cost to 2 decimals, quantities to 
 
 ```ts
 type Timeline = {
-  portfolioId: string; range: '7d' | '30d' | '90d' | '1y' | 'all'; granularity: 'raw' | 'daily';
-  points: { t: string; quantityChi: string; sellPricePerChi: string; buyPricePerChi: string; value: string; costBasis: string }[];
   markers: {
     transactionId: string; t: string; type: 'BUY' | 'SELL'; quantityChi: string; pricePerChi: string;
     avgCostPerChi: string; // weighted average at that time: after a BUY, before a SELL
     holdingChi: string;    // quantity held right after this transaction
   }[];
-  prices: { t: string; buyPrice: string; sellPrice: string }[]; // per luong, for the price chart
+  prices: { t: string; buyPrice: string; sellPrice: string }[]; // per luong, for both charts
+  previousPrice: { t: string; buyPrice: string; sellPrice: string } | null;
 };
 ```
-`value = quantity held at t * sell price at t`.
+The UI derives holdings and cost overlays from transaction markers and prices; there is no duplicate value-points array. All earlier transactions are replayed to compute accurate in-range markers.
 
 ### `GET /summary`
 
 ```ts
-type TotalSummary = {
-  portfolioCount: number;
-  valueAtSellPrice: string | null; valueAtBuyPrice: string | null; spreadValue: string | null;
-  costBasis: string; realisedPnl: string;
-  unrealisedPnlAtSellPrice: string | null; unrealisedPnlAtBuyPrice: string | null;
-  portfolios: PortfolioSummary[];
-};
+type OverviewBase = { id: string; name: string; transactionCount: number };
+type PortfolioOverview = OverviewBase & (
+  | { assetType: 'GOLD'; quantity: { chi: string }; valueAtBuyPrice: string | null; price: { stale: boolean } | null }
+  | { assetType: 'CRYPTO'; coinsHeld: number; totalValue: string | null }
+  | { assetType: 'BANKING'; totals: { currency: string; principal: string; maturityAmount: string }[] }
+);
+type TotalSummary = { portfolios: PortfolioOverview[] };
 ```
 
 ## Multi-asset portfolios
@@ -283,9 +279,12 @@ transactions, crypto trades or deposits. `POST /portfolios` accepts all three ty
 `DELETE /portfolios/:id` returns 204 and cascades all records. All operations are
 restricted to the authenticated owner. Shared portfolio/record limits come from Plan.
 
-Gold summary/timeline/transaction routes apply only to GOLD. `/summary` aggregates
-only gold values; `portfolioCount` counts every type and `goldPortfolioCount` counts
-gold portfolios. The UI labels this aggregate accordingly.
+Gold detail summary/timeline/transaction routes apply only to GOLD. `/summary` returns all
+portfolio cards in creation order. It replaces separate list, Crypto detail and deposit requests
+on the overview screen. No trades, quotes, deposits or chart histories are included. Crypto totals
+use the latest non-future quote per held coin and are null if any positive holding has no quote;
+empty/closed holdings total zero. Banking totals stay separate per currency, summing the same
+per-deposit rounded maturity projections as the detail screen (an empty portfolio shows VND zero).
 
 ### Banking (`portfolio.banking` feature)
 
@@ -304,8 +303,9 @@ Dates are real YYYY-MM-DD calendar dates (1990–2200). Positive integer termVal
 MONTHS (max1200) or DAYS (max36500). Default maturity adds calendar months (clamped)
 or days; override allowed, strictly after deposit date. No holiday adjustment.
 
-Output adds id, portfolioId, bankName, createdAt, days, projectedInterest and
-maturityAmount. Simple gross projection = principal × annualRate / 100 × actual
+Output returns the resolved input fields plus id, projectedInterest and maturityAmount.
+`bankName` and `maturityDate` are always resolved. Ownership IDs, creation timestamps
+and the intermediate day count are not returned. Simple gross projection = principal × annualRate / 100 × actual
 elapsed days / 365; maturityAmount = principal + interest. Values are rounded once
 to the currency's display precision (2 decimals for custom currencies). No FX,
 compounding, tax, fees or early-withdrawal rules. Formula reference:
@@ -314,11 +314,10 @@ Treat it as a projection; the bank contract controls the actual payout.
 
 ### Crypto (`portfolio.crypto` feature)
 
-- `GET /portfolios/:id/crypto`: `{currency:"VND", trades, quotes, coins, series, totalValue}`.
+- `GET /portfolios/:id/crypto`: `{trades, quotes, coins, series, totalValue}`.
 
-  Each coin's `series.points` contains `{t, quantity, costBasis, averageCost, marketPrice, marketObservedAt, value}`.
-  Decimal amounts are strings; `averageCost` is null when nothing is held. `marketPrice` and
-  `marketObservedAt` are null before the first saved quote. `value` is the quantity held at `t`
+  Each coin's `series.points` contains `{t, averageCost, marketPrice, value}`.
+  Decimal amounts are strings; `averageCost` is null when nothing is held. `marketPrice` is null before the first saved quote. `value` is the quantity held at `t`
   multiplied by the latest market quote recorded at or before `t`, or null without a quote;
   zero holdings have value `"0"`. Snapshots include both trade and quote events, plus now.
   Weighted average buy cost includes buy fees; partial sales keep the remaining average cost.
@@ -338,12 +337,14 @@ Amounts max14 integer digits. occurredAt is required RFC3339, 1990 through now.
 Quotes: `{coinKey,price,observedAt}` with same price precision and timestamp range.
 Record a trade before a quote. There is no automatic market price source.
 
-Each coin returns quantity, costBasis, averageCost, realisedPnl, latest quote,
-value and unrealisedPnl. Weighted average includes VND buy fees in costs and
+Each coin returns coinKey, symbol, quantity, costBasis, averageCost, latest quote
+(`{price}` or null), value and unrealisedPnl. Trades return only
+`{id,coinKey,symbol,type,quantity,price,fee,occurredAt}`; quotes return only
+`{id,coinKey,price,observedAt}`. Ownership IDs and creation timestamps are not returned. Weighted average includes VND buy fees in costs and
 subtracts sell fees from proceeds. Backdated changes replay under a portfolio lock;
 no overselling. Decimal strings throughout. Current value requires a manual quote
 unless holding is zero. totalValue is null if any positive holding lacks a quote.
 Series contain snapshots per coin with the fields described above; values use only quotes known at
 that time, carrying forward between updates, null before the first quote. Quote
 snapshots do not consume plan transaction slots. Latest manual prices can be old;
-their timestamps are always returned. Portfolio creation checks type entitlements.
+their timestamps are available in the quote history. Portfolio creation checks type entitlements.

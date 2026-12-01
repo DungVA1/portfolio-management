@@ -4,7 +4,7 @@ import { moneyRichText, MONEY_RICH_STYLE } from '@/lib/money-text';
 import { useMemo, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { CryptoTrade, CryptoView, PriceRange } from '@/lib/api/types';
-import { formatCoinQuantity, formatCompact, formatDateTime, formatVnd } from '@/lib/format';
+import { formatCompact, formatDateTime } from '@/lib/format';
 import { EmptyState } from '../states';
 import { EChart, type EChartsCoreOption } from './echart';
 import {
@@ -19,6 +19,7 @@ import {
   type SyncProps,
 } from './chart-theme';
 import { hoveredTime, lastAtOrBefore } from './point-at';
+import { cryptoHoldingRows } from './crypto-tooltip';
 
 /** Gold's time-chart presentation; crypto values still come exclusively from recorded manual quotes. */
 export function CryptoValueChart({
@@ -85,13 +86,12 @@ export function CryptoValueChart({
           const rows = visible.flatMap((s) => {
             const p = lastAtOrBefore(s.points, hovered, (p) => Date.parse(p.t));
             if (!p) return [];
-            return [
-              `${s.symbol} · ${s.coinKey}: ${p.value === null ? t('missingPrice') : formatVnd(p.value, locale)}`,
-              `${formatCoinQuantity(p.quantity, locale)} ${s.symbol} × ${p.marketPrice === null ? t('missingPrice') : formatVnd(p.marketPrice, locale)}`,
-              p.marketObservedAt
-                ? `${t('quoteDate')}: ${formatDateTime(p.marketObservedAt, locale)}`
-                : t('unpricedTrade'),
-            ];
+            return cryptoHoldingRows(s, p, p.marketPrice, locale, {
+              totalValue: t('totalValue'),
+              currentPrice: t('currentPrice'),
+              averageBuyPrice: t('averageBuyPrice'),
+              missingPrice: t('missingPrice'),
+            });
           });
           return rows.length
             ? moneyRichText([formatDateTime(new Date(hovered), locale), ...rows].join('\n'))

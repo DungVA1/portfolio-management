@@ -1,37 +1,56 @@
 import { Injectable } from '@nestjs/common';
-import { money, ZERO, type Dec } from '../common/decimal.js';
+import { depositProjection } from '../assets/calculations.js';
+import { dec, money, ZERO } from '../common/decimal.js';
 import { notFound } from '../common/errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { granularityFor, rangeStart, type Granularity, type PriceRange } from '../prices/price-range.js';
+import { rangeStart, type PriceRange } from '../prices/price-range.js';
 import { PricesService, type ProductCode } from '../prices/prices.service.js';
 import { toLedger } from '../transactions/transactions.service.js';
 import { replay } from './cost-basis.js';
-import { buildTimeline, type TimelineMarker, type TimelinePoint } from './timeline.js';
-import { rawValuation, valuePosition, type CurrentPrice, type Valuation } from './valuation.js';
+import { buildMarkers, type TimelineMarker } from './timeline.js';
+import { valuePosition, type CurrentPrice, type Valuation } from './valuation.js';
 
-const PRODUCT: ProductCode = 'SJC_1L'; // only SJC bars for now (PLAN.md section 14, question 2)
+const PRODUCT: ProductCode = 'SJC_1L';
 
-export type PortfolioSummary = Valuation & {
-  portfolioId: string;
+export type PortfolioSummary = Pick<
+  Valuation,
+  | 'quantity'
+  | 'averageCostPerChi'
+  | 'costBasis'
+  | 'valueAtBuyPrice'
+  | 'unrealisedPnlAtBuyPrice'
+  | 'unrealisedPnlPctAtBuyPrice'
+> & {
   name: string;
-  assetType: 'GOLD';
-  productCode: ProductCode;
   transactionCount: number;
+  price: Pick<NonNullable<Valuation['price']>, 'buyPricePerChi' | 'sourceUpdatedAt' | 'stale'> | null;
 };
 
+type OverviewBase = { id: string; name: string; transactionCount: number };
+export type PortfolioOverview = OverviewBase &
+  (
+    | {
+        assetType: 'GOLD';
+        quantity: { chi: string };
+        valueAtBuyPrice: string | null;
+        price: { stale: boolean } | null;
+      }
+    | { assetType: 'CRYPTO'; coinsHeld: number; totalValue: string | null }
+    | { assetType: 'BANKING'; totals: { currency: string; principal: string; maturityAmount: string }[] }
+  );
+
 export type TimelineDto = {
-  portfolioId: string;
-  range: PriceRange;
-  granularity: Granularity;
-  points: TimelinePoint[];
   markers: TimelineMarker[];
   prices: { t: string; buyPrice: string; sellPrice: string }[];
   previousPrice: { t: string; buyPrice: string; sellPrice: string } | null;
 };
 
-type PortfolioWithTx = Awaited<ReturnType<AnalyticsService['loadPortfolios']>>[number];
+type PortfolioWithTx = Pick<
+  Awaited<ReturnType<AnalyticsService['loadPortfolios']>>[number],
+  'name' | 'transactions'
+>;
 
-/** Pure read model over portfolios and prices (usable as an LLM tool later, PLAN.md section 13). */
+/** UI read models. Ledger state and alternate valuations stay inside the service. */
 @Injectable()
 export class AnalyticsService {
   constructor(
@@ -53,58 +72,120 @@ export class AnalyticsService {
   ): Promise<TimelineDto> {
     const [portfolio] = await this.loadPortfolios(userId, portfolioId);
     if (!portfolio) throw notFound('Portfolio');
-    const from = rangeStart(range, now);
-    const granularity = granularityFor(range);
-    const pricePoints = await this.prices.pointsForTimeline(PRODUCT, from);
-    const { points, markers } = buildTimeline(
-      portfolio.transactions.map(toLedger),
-      pricePoints,
-      from,
-      granularity,
-    );
+    const markers = buildMarkers(portfolio.transactions.map(toLedger), rangeStart(range, now));
     const history = await this.prices.history(PRODUCT, range, now);
-    return { portfolioId, range, granularity, points, markers, prices: history.points, previousPrice: history.previousPoint };
+    return { markers, prices: history.points, previousPrice: history.previousPoint };
   }
 
-  async total(userId: string) {
-    const portfolios = await this.loadPortfolios(userId);
-    const price = await this.prices.currentPrice(PRODUCT);
-    const summaries = portfolios.map((p) => this.summarise(p, price));
-    // sum unrounded values, round once
-    let cost: Dec = ZERO;
-    let realised: Dec = ZERO;
-    let sell: Dec | null = price ? ZERO : null;
-    let buy: Dec | null = price ? ZERO : null;
-    for (const p of portfolios) {
-      const raw = rawValuation(replay(p.transactions.map(toLedger)).position, price);
-      cost = cost.plus(raw.costBasis);
-      realised = realised.plus(raw.realisedPnl);
-      if (sell && raw.valueAtSellPrice) sell = sell.plus(raw.valueAtSellPrice);
-      if (buy && raw.valueAtBuyPrice) buy = buy.plus(raw.valueAtBuyPrice);
-    }
+  async total(userId: string): Promise<{ portfolios: PortfolioOverview[] }> {
+    const portfolios = await this.prisma.portfolio.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        assetType: true,
+        _count: { select: { transactions: true, cryptoTrades: true, deposits: true } },
+        transactions: true,
+        cryptoTrades: { select: { coinKey: true, type: true, quantity: true } },
+        cryptoQuotes: {
+          where: { observedAt: { lte: new Date() } },
+          orderBy: { observedAt: 'desc' },
+          distinct: ['coinKey'],
+          select: { coinKey: true, price: true },
+        },
+        deposits: {
+          select: {
+            currency: true,
+            principal: true,
+            annualRate: true,
+            depositDate: true,
+            maturityDate: true,
+          },
+        },
+      },
+    });
+    const price = portfolios.some((p) => p.assetType === 'GOLD')
+      ? await this.prices.currentPrice(PRODUCT)
+      : null;
     return {
-      portfolioCount: await this.prisma.portfolio.count({ where: { userId } }),
-      goldPortfolioCount: portfolios.length,
-      valueAtSellPrice: sell ? money(sell) : null,
-      valueAtBuyPrice: buy ? money(buy) : null,
-      spreadValue: sell && buy ? money(sell.minus(buy)) : null,
-      costBasis: money(cost),
-      realisedPnl: money(realised),
-      unrealisedPnlAtSellPrice: sell ? money(sell.minus(cost)) : null,
-      unrealisedPnlAtBuyPrice: buy ? money(buy.minus(cost)) : null,
-      portfolios: summaries,
+      portfolios: portfolios.map((p): PortfolioOverview => {
+        const base = {
+          id: p.id,
+          name: p.name,
+          transactionCount: p._count.transactions + p._count.cryptoTrades + p._count.deposits,
+        };
+        if (p.assetType === 'CRYPTO') {
+          const holdings = new Map<string, ReturnType<typeof dec>>();
+          for (const trade of p.cryptoTrades) {
+            const amount = dec(trade.quantity);
+            holdings.set(
+              trade.coinKey,
+              (holdings.get(trade.coinKey) ?? ZERO).plus(trade.type === 'BUY' ? amount : amount.negated()),
+            );
+          }
+          const held = [...holdings.entries()].filter(([, quantity]) => quantity.gt(0));
+          const quotes = new Map(p.cryptoQuotes.map((quote) => [quote.coinKey, quote.price]));
+          // Match the detail view: round each coin once, and keep missing valuations unavailable.
+          const totalValue = held.some(([key]) => !quotes.has(key))
+            ? null
+            : money(
+                held.reduce(
+                  (total, [key, quantity]) => total.plus(money(quantity.mul(dec(quotes.get(key)!)))),
+                  ZERO,
+                ),
+              );
+          return { ...base, assetType: 'CRYPTO', coinsHeld: held.length, totalValue };
+        }
+        if (p.assetType === 'BANKING') {
+          const currencies = [...new Set(p.deposits.map((d) => d.currency))].sort();
+          if (!currencies.length) currencies.push('VND');
+          return {
+            ...base,
+            assetType: 'BANKING',
+            totals: currencies.map((currency) => {
+              const deposits = p.deposits.filter((d) => d.currency === currency);
+              return {
+                currency,
+                principal: deposits.reduce((total, d) => total.plus(d.principal), ZERO).toFixed(4),
+                maturityAmount: deposits
+                  .reduce((total, d) => total.plus(depositProjection(d).maturityAmount), ZERO)
+                  .toFixed(4),
+              };
+            }),
+          };
+        }
+        const summary = this.summarise(p, price);
+        return {
+          ...base,
+          assetType: 'GOLD',
+          quantity: { chi: summary.quantity.chi },
+          valueAtBuyPrice: summary.valueAtBuyPrice,
+          price: summary.price ? { stale: summary.price.stale } : null,
+        };
+      }),
     };
   }
 
   private summarise(p: PortfolioWithTx, price: CurrentPrice | null): PortfolioSummary {
     const { position } = replay(p.transactions.map(toLedger));
+    const valuation = valuePosition(position, price);
     return {
-      portfolioId: p.id,
       name: p.name,
-      assetType: 'GOLD',
-      productCode: PRODUCT,
       transactionCount: p.transactions.length,
-      ...valuePosition(position, price),
+      quantity: valuation.quantity,
+      averageCostPerChi: valuation.averageCostPerChi,
+      costBasis: valuation.costBasis,
+      valueAtBuyPrice: valuation.valueAtBuyPrice,
+      unrealisedPnlAtBuyPrice: valuation.unrealisedPnlAtBuyPrice,
+      unrealisedPnlPctAtBuyPrice: valuation.unrealisedPnlPctAtBuyPrice,
+      price: valuation.price
+        ? {
+            buyPricePerChi: valuation.price.buyPricePerChi,
+            sourceUpdatedAt: valuation.price.sourceUpdatedAt,
+            stale: valuation.price.stale,
+          }
+        : null,
     };
   }
 

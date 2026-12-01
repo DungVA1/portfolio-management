@@ -43,8 +43,8 @@ describe('data isolation between users (IDOR)', () => {
 
   it("B's totals do not include A's holdings", async () => {
     const res = await t.http().get('/api/v1/summary').set('Authorization', b.auth).expect(200);
-    expect(res.body).toMatchObject({ portfolioCount: 1, costBasis: '0', valueAtSellPrice: '0' });
+    expect(res.body.portfolios).toEqual([expect.objectContaining({ id: b.portfolioId, quantity: { chi: '0.0000' }, valueAtBuyPrice: '0' })]);
     const resA = await t.http().get('/api/v1/summary').set('Authorization', a.auth).expect(200);
-    expect(resA.body.costBasis).toBe('24000000');
+    expect(resA.body.portfolios).toEqual([expect.objectContaining({ id: a.portfolioId, quantity: { chi: '2.0000' }, valueAtBuyPrice: '25900000' })]);
   });
 });

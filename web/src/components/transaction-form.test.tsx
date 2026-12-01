@@ -102,9 +102,7 @@ describe('TransactionForm', () => {
   it('prefills edits from a transaction in Vietnam time and per-chi price', () => {
     const tx: Transaction = {
       id: 't1',
-      portfolioId: 'p1',
       type: 'BUY',
-      productCode: 'SJC_1L',
       quantityChi: '10.0000',
       inputQuantity: '1.0000',
       inputUnit: 'CAY',
@@ -112,7 +110,6 @@ describe('TransactionForm', () => {
       totalAmount: '136000000',
       occurredAt: '2026-11-27T09:37:00.000Z',
       note: null,
-      createdAt: '2026-11-27T09:40:00.000Z',
     };
     expect(transactionToFormValues(tx)).toEqual({
       type: 'BUY',
