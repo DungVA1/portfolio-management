@@ -769,3 +769,9 @@ model UserEntitlementOverride {
 - Fetch `/auth/me` once per authenticated session, share that query across screens and keep it cached through navigation, focus/reconnect and idle time. Explicitly invalidate after profile, password or future plan updates; sync the header user from the refreshed result and clear caches on logout.
 
 - Banking detail shows each Total value label and amount inline, directly under its currency heading (USD, VND, etc.), above that currency’s pie chart. Sum the API-projected maturity amounts (principal plus simple interest) exactly per currency using the already-loaded deposits; never combine currencies or fetch extra detail/summary data for this headline. Empty portfolios show zero VND.
+
+## UI/UX Pro Max redesign (2026-12-01)
+
+- Follow `design-system/portfolio-management/MASTER.md` and shared `web/src/lib/design-tokens.ts`: a light financial dashboard with navy controls, soft neutral canvas, white rounded cards and restrained gold accents. Preserve market series colors, compact content, the shared 1024px width and all existing chart/record interactions.
+- Home quote panels, asset icons on compact portfolio cards, responsive two-row navigation, profile/plan surfaces and form controls follow the same system. Keep language flags and all EN/VI copy. Banking totals stay inline under each currency heading.
+- Existing financial rounding, API request/caching behavior, plan limits, confirmation modals and inline renaming remain unchanged. Respect reduced motion and include a localized keyboard skip link.

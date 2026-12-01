@@ -27,6 +27,7 @@ export function PlanComparison({ currentPlanCode }: { currentPlanCode?: string }
           {plans.data.map((option) => (
             <Card
               key={option.code}
+              className={option.code === currentPlanCode ? 'plan-card plan-card-current' : 'plan-card'}
               size="small"
               title={
                 <span>

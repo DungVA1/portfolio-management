@@ -47,7 +47,7 @@ export function AccountSettings({ user }: { user: User }) {
   const t = useTranslations('account');
   const locale = useLocale();
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="account-settings mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="mt-1 text-sm text-stone-500">

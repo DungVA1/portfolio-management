@@ -36,7 +36,7 @@ export function PortfolioName({
     write.reset();
   };
   return (
-    <div className="min-w-0 flex-1 space-y-2">
+    <div className="portfolio-name min-w-0 flex-1 space-y-2">
       <div className="relative flex min-w-0 max-w-full items-center gap-2">
         <Heading
           id={`portfolio-name-${portfolio.id}`}

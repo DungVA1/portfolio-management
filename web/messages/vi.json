@@ -27,7 +27,8 @@
     "mainMenu": "Menu chính",
     "account": "Tài khoản",
     "openAccount": "Cài đặt tài khoản của {name}",
-    "switchLanguage": "Chuyển sang {language}"
+    "switchLanguage": "Chuyển sang {language}",
+    "skipToContent": "Chuyển đến nội dung"
   },
   "units": {
     "CHI": "chỉ",

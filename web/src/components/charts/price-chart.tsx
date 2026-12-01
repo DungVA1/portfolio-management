@@ -162,6 +162,23 @@ export function PriceChart({ points, previousPoint, markers = [], height = 320, 
 
     return {
       animation: false,
+      media: [
+        {
+          query: { maxWidth: 420 },
+          option: {
+            xAxis: { splitNumber: 3, axisLabel: { hideOverlap: true } },
+            yAxis: { splitNumber: 4 },
+            series: [{ markPoint: { label: { show: false } } }, { markPoint: { label: { show: false } } }],
+          },
+        },
+        {
+          option: {
+            xAxis: { splitNumber: 5 },
+            yAxis: { splitNumber: 5 },
+            series: [{ markPoint: { label: { show: true } } }, { markPoint: { label: { show: true } } }],
+          },
+        },
+      ],
       grid: gridFor(group),
       legend: CHART_LEGEND,
       tooltip: {
@@ -240,7 +257,10 @@ export function PriceChart({ points, previousPoint, markers = [], height = 320, 
   return (
     <div className="space-y-2">
       {sellExt && buyExt && (
-        <dl className="grid grid-cols-2 gap-2 text-xs sm:text-sm" aria-label={t('rangeExtremes')}>
+        <dl
+          className="chart-extremes grid grid-cols-2 gap-2 text-xs sm:text-sm"
+          aria-label={t('rangeExtremes')}
+        >
           {(
             [
               ['sell', sellExt],

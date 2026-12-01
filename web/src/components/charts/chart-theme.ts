@@ -61,6 +61,7 @@ export type SyncProps = {
 export function timeAxis(timeRange?: SyncProps['timeRange'], _group?: string) {
   return {
     type: 'time',
+    axisLabel: { hideOverlap: true },
     ...(timeRange ? { min: timeRange.min, max: timeRange.max } : {}),
     axisPointer: { snap: false },
   };

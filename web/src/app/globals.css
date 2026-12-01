@@ -11,16 +11,6 @@ html {
 }
 
 body {
-  background: #fafaf9;
-  color: #1c1917;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
   min-width: 320px;
 }
 
@@ -52,10 +42,6 @@ body {
   }
 }
 
-.site-header {
-  background: #fff;
-  border-bottom: 1px solid #f0f0f0;
-}
 .ant-card {
   min-width: 0;
   max-width: 100%;
@@ -81,5 +67,434 @@ body {
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
     overflow: auto;
+  }
+}
+
+/* Portfolio Management: quiet financial surfaces, strong figures, restrained emphasis. */
+body {
+  background: var(--app-background);
+  color: var(--app-text);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: #dce7ef;
+  color: var(--app-primary);
+}
+.app-main {
+  padding-top: 32px;
+  padding-bottom: 64px;
+}
+.app-main:focus {
+  outline: none;
+}
+.app-main h1 {
+  color: var(--app-text);
+  font-size: 24px;
+  line-height: 28px;
+  letter-spacing: -0.025em;
+}
+.app-main h2 {
+  letter-spacing: -0.015em;
+}
+.site-header {
+  background: var(--app-surface);
+  border-bottom: 1px solid var(--app-border);
+}
+.header-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 20px;
+  align-items: center;
+  min-height: 88px;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--app-text);
+}
+.brand-link:hover {
+  color: var(--app-primary);
+}
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--app-primary);
+  color: #f2d5a2;
+  font-size: 21px;
+}
+.brand-wordmark {
+  max-width: 170px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.header-nav {
+  min-width: 0;
+}
+.header-nav .ant-menu-horizontal {
+  gap: 4px;
+  border-bottom: 0;
+}
+.header-nav .ant-menu-item {
+  border-radius: 8px;
+  margin-inline: 0 !important;
+  padding-inline: 14px !important;
+  font-weight: 500;
+}
+.header-nav .ant-menu-item::after {
+  display: none;
+}
+.header-account {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: var(--app-text);
+  transition: background-color 160ms ease;
+}
+.account-link:hover {
+  background: var(--app-subtle);
+}
+.account-link[aria-current='page'] {
+  background: var(--app-primary-soft);
+}
+.account-name {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+.account-link .ant-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+  line-height: 19px;
+}
+.header-language {
+  justify-self: end;
+}
+.skip-link {
+  position: fixed;
+  z-index: 2000;
+  top: 12px;
+  left: 16px;
+  padding: 10px 18px;
+  background: var(--app-primary);
+  color: white;
+  border-radius: 8px;
+  transform: translateY(-150%);
+}
+.skip-link:focus {
+  transform: translateY(0);
+  color: white;
+}
+.app-card {
+  box-shadow: 0 2px 8px -6px rgba(32, 45, 56, 0.2);
+  border-color: var(--app-border);
+}
+.app-card > .ant-card-body > section > h2,
+.app-card > .ant-card-body > form > h2 {
+  color: var(--app-text);
+}
+.stat-block dt {
+  color: var(--app-secondary);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+}
+.stat-lg > dd:first-of-type {
+  letter-spacing: -0.03em;
+}
+.portfolio-tile > .app-card {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.portfolio-tile:hover > .app-card {
+  border-color: #a3b4c0;
+  box-shadow: 0 8px 24px -16px rgba(36, 61, 83, 0.35);
+}
+.portfolio-tile:has(> a:focus-visible) > .app-card {
+  outline: 2px solid var(--app-primary);
+  outline-offset: 3px;
+}
+.portfolio-tile section > div:first-child {
+  gap: 12px;
+}
+.asset-emblem {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 11px;
+  font-size: 19px;
+  background: var(--app-primary-soft);
+  color: var(--app-primary);
+}
+.portfolio-tile[data-asset='GOLD'] .asset-emblem {
+  background: var(--app-gold-soft);
+  color: var(--app-gold);
+}
+.portfolio-tile[data-asset='BANKING'] .asset-emblem {
+  background: #edf5f1;
+  color: var(--app-success);
+}
+.portfolio-tile .stat-block > dd:first-of-type {
+  font-size: 18px;
+}
+.app-card:has(.price-summary) {
+  border-color: #e3dfd5;
+  background: linear-gradient(135deg, #fffdf8 0%, #ffffff 75%);
+}
+.price-summary-heading {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+.quote-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+.quote-sell {
+  background: var(--app-gold-soft);
+  border-color: #eee2cb;
+}
+.quote-buy {
+  background: var(--app-blue-soft);
+  border-color: #dbe9f2;
+}
+.quote-panel.stat-lg > dd:first-of-type {
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.35;
+}
+.quote-panel dt {
+  color: var(--app-secondary);
+}
+.price-summary-footer {
+  border-top: 1px solid #e9e6de;
+  padding-top: 16px;
+}
+.app-card:has(.home-invitation) {
+  background: var(--app-primary-soft);
+  border-color: #d7e1e8;
+}
+.home-invitation p {
+  max-width: 58ch;
+}
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+}
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+.ant-segmented {
+  border: 1px solid #e3e8e7;
+}
+.ant-segmented-item-selected {
+  box-shadow: 0 1px 4px rgba(32, 45, 56, 0.09);
+}
+.auth-shell {
+  padding-block: 32px;
+}
+.auth-panel > h1 {
+  margin-bottom: 24px;
+}
+.auth-panel .label {
+  font-weight: 500;
+}
+.account-settings > div:first-child {
+  padding-block: 4px 8px;
+}
+.account-settings .app-card:has(#account-plan-title) {
+  border-color: #ccdae4;
+  background: linear-gradient(135deg, #f4f8fa, #fff);
+}
+.plan-card-current {
+  border-color: #8ca5b9;
+  background: #f6f9fb;
+}
+.plan-card .ant-card-head {
+  border-bottom: 0;
+}
+.plan-card .ant-card-body > dl > div {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+:focus-visible {
+  outline-color: var(--app-primary);
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .header-layout {
+    gap: 12px;
+  }
+  .account-name {
+    display: none;
+  }
+  .brand-wordmark {
+    max-width: 145px;
+  }
+}
+@media (max-width: 767px) {
+  .header-layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 8px;
+    padding-block: 16px 12px;
+  }
+  .brand-link {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 9px;
+  }
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 18px;
+  }
+  .brand-wordmark {
+    max-width: 160px;
+    font-size: 14px;
+  }
+  .header-account {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .header-nav {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .header-nav .ant-menu-item {
+    padding-inline: 10px !important;
+  }
+  .header-language {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .app-main {
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
+  .app-card > .ant-card-body {
+    padding: 18px;
+  }
+  .quote-panel {
+    padding: 16px;
+  }
+  .quote-panel.stat-lg > dd:first-of-type {
+    font-size: 28px;
+  }
+  .portfolio-tile section > div:first-child {
+    gap: 8px;
+  }
+  .asset-emblem {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 17px;
+  }
+  .portfolio-tile h2 {
+    font-size: 16px;
+  }
+  .auth-shell {
+    padding-block: 12px;
+  }
+  .ant-input:not([name='name']),
+  .ant-picker input,
+  .ant-select-selection-search-input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .header-nav .ant-menu-item {
+    padding-inline: 6px !important;
+    font-size: 13px;
+  }
+  .header-nav .ant-menu-item .anticon {
+    display: none;
+  }
+  .header-nav .ant-menu-title-content {
+    margin-inline-start: 0 !important;
+  }
+  .portfolio-tile .portfolio-tile-header {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+  .portfolio-tile-header > .asset-emblem {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+  .portfolio-tile-header > .portfolio-name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .portfolio-tile-header > .portfolio-record-count {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .price-summary-footer > p > span {
+    display: block;
+  }
+}
+@media (max-width: 479px) {
+  .chart-extremes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ant-tag-gold {
+  color: var(--app-gold);
+  background: var(--app-gold-soft);
+  border-color: #e9d8b9;
+}
+
+.portfolio-record-count-editing {
+  display: none;
+}
+@media (max-width: 767px) {
+  .portfolio-tile-header > .portfolio-record-count-editing {
+    display: block;
+    visibility: hidden;
   }
 }

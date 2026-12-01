@@ -23,8 +23,8 @@ export function PriceSummary({ latest }: { latest: LatestPrice }) {
   );
 
   return (
-    <Section aria-labelledby="price-summary-title" className="card space-y-4">
-      <div>
+    <Section aria-labelledby="price-summary-title" className="card price-summary space-y-5">
+      <div className="price-summary-heading">
         <h1 id="price-summary-title" className="text-xl font-semibold">
           {t('home.title')}
         </h1>
@@ -32,8 +32,9 @@ export function PriceSummary({ latest }: { latest: LatestPrice }) {
 
       {latest.stale && <WarningBanner>{t('home.stale')}</WarningBanner>}
 
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <dl className="quote-grid grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Stat
+          className="quote-panel quote-sell"
           size="lg"
           label={priceLabel('sellPrice')}
           value={
@@ -44,6 +45,7 @@ export function PriceSummary({ latest }: { latest: LatestPrice }) {
           hint={t('common.perLuong')}
         />
         <Stat
+          className="quote-panel quote-buy"
           size="lg"
           label={priceLabel('buyPrice')}
           value={
@@ -55,7 +57,7 @@ export function PriceSummary({ latest }: { latest: LatestPrice }) {
         />
       </dl>
 
-      <div className="flex items-center justify-between gap-4 text-xs text-stone-500">
+      <div className="price-summary-footer flex items-center justify-between gap-4 text-xs text-stone-500">
         <p className="shrink-0">
           {t('home.spread')}:{' '}
           <span className="tabular-nums">{renderMoney(formatVnd(latest.spread, locale))}</span>

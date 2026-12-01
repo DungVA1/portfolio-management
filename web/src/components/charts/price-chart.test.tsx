@@ -232,6 +232,7 @@ describe('linked charts on the portfolio page', () => {
     expect(captured.group).toBe('portfolio-1');
     expect(captured.option!.xAxis).toEqual({
       type: 'time',
+      axisLabel: { hideOverlap: true },
       min: range.min,
       max: range.max,
       axisPointer: { snap: false },
@@ -242,7 +243,7 @@ describe('linked charts on the portfolio page', () => {
   it('stays standalone on the home page, with a guide line that follows the mouse', () => {
     renderWithIntl(<PriceChart points={pricePoints} />);
     expect(captured.group).toBeUndefined();
-    expect(captured.option!.xAxis).toEqual({ type: 'time', axisPointer: { snap: false } });
+    expect(captured.option!.xAxis).toEqual({ type: 'time', axisLabel: { hideOverlap: true }, axisPointer: { snap: false } });
     expect(captured.option!.grid).toMatchObject({ containLabel: true }); // alone: the margin can fit its own labels
   });
 

@@ -1,4 +1,5 @@
 'use client';
+import { BankOutlined, GoldOutlined, StockOutlined } from '@ant-design/icons';
 import { renderMoney } from '@/components/money-amount';
 
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,7 +17,7 @@ function OverviewCard({ portfolio, children }: { portfolio: Portfolio; children:
   const t = useTranslations();
   const [editing, setEditing] = useState(false);
   return (
-    <div className="relative">
+    <div className="portfolio-tile relative" data-asset={portfolio.assetType}>
       {!editing && (
         <Link
           href={`/portfolio/${encodeURIComponent(portfolio.id)}`}
@@ -25,9 +26,20 @@ function OverviewCard({ portfolio, children }: { portfolio: Portfolio; children:
         />
       )}
       <Section className="card space-y-4" aria-label={portfolio.name}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="portfolio-tile-header flex flex-wrap items-center justify-between gap-2">
+          <span className="asset-emblem" aria-hidden="true">
+            {portfolio.assetType === 'GOLD' ? (
+              <GoldOutlined />
+            ) : portfolio.assetType === 'CRYPTO' ? (
+              <StockOutlined />
+            ) : (
+              <BankOutlined />
+            )}
+          </span>
           <PortfolioName portfolio={portfolio} onEditingChange={setEditing} />
-          <span className={editing ? 'hidden' : 'shrink-0 text-xs text-stone-500'}>
+          <span
+            className={`portfolio-record-count shrink-0 text-xs text-stone-500 ${editing ? 'portfolio-record-count-editing' : ''}`}
+          >
             {portfolio.assetType === 'BANKING'
               ? t('assets.depositCount', { count: portfolio.transactionCount })
               : t('portfolio.transactionsCount', { count: portfolio.transactionCount })}

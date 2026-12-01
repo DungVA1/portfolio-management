@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/lib/auth/auth-context';
+import { DESIGN_COLORS } from '@/lib/design-tokens';
 import { LocaleSwitcher } from './locale-switcher';
 
 export function Header() {
@@ -39,35 +40,35 @@ export function Header() {
   const name = user?.name ?? user?.email ?? '';
   return (
     <header className="site-header">
-      <div className="page-shell flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
-        <Link href="/" aria-label={t('common.appName')} className="inline-flex shrink-0 items-center gap-2 font-semibold">
-          <Avatar shape="square" style={{ background: '#d97706' }} icon={<LineChartOutlined />} />
-          <span>{t('common.appName')}</span>
+      <div className="page-shell header-layout">
+        <Link href="/" aria-label={t('common.appName')} className="brand-link">
+          <span className="brand-mark" aria-hidden="true">
+            <LineChartOutlined />
+          </span>
+          <span className="brand-wordmark">{t('common.appName')}</span>
         </Link>
-        <nav
-          aria-label={t('nav.mainMenu')}
-          className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1"
-        >
+        <nav aria-label={t('nav.mainMenu')} className="header-nav">
           <Menu
             mode="horizontal"
+            disabledOverflow
             selectedKeys={[path.startsWith('/portfolio') ? '/portfolio' : path === '/' ? '/' : '']}
             items={items}
             style={{ borderBottom: 0, background: 'transparent', minWidth: 0 }}
           />
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="header-account">
           {status === 'authenticated' && user ? (
             <Link
               href="/account"
               aria-label={t('nav.openAccount', { name })}
               title={name}
               aria-current={path.startsWith('/account') ? 'page' : undefined}
-              className="inline-flex min-w-0 items-center gap-2"
+              className="account-link"
             >
-              <Avatar size="small" style={{ background: '#d97706' }}>
+              <Avatar size="small" style={{ background: DESIGN_COLORS.primary }}>
                 {name.trim().charAt(0).toUpperCase()}
               </Avatar>
-              <span className="hidden max-w-32 truncate text-sm sm:inline">{name}</span>
+              <span className="account-name">{name}</span>
               {user.plan && <Tag color="gold">{user.plan.name}</Tag>}
             </Link>
           ) : status === 'anonymous' ? (
@@ -80,6 +81,8 @@ export function Header() {
               </Button>
             </>
           ) : null}
+        </div>
+        <div className="header-language">
           <LocaleSwitcher />
         </div>
       </div>

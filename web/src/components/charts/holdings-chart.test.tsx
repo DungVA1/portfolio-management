@@ -70,6 +70,7 @@ describe('HoldingsChart', () => {
     expect(captured.group).toBe('portfolio-1');
     expect(captured.option!.xAxis).toEqual({
       type: 'time',
+      axisLabel: { hideOverlap: true },
       min: range.min,
       max: range.max,
       axisPointer: { snap: false },

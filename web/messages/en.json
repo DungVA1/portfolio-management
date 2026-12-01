@@ -27,7 +27,8 @@
     "mainMenu": "Main menu",
     "account": "Account",
     "openAccount": "Account settings for {name}",
-    "switchLanguage": "Switch to {language}"
+    "switchLanguage": "Switch to {language}",
+    "skipToContent": "Skip to content"
   },
   "units": {
     "CHI": "chi",

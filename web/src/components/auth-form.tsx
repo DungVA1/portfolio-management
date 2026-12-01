@@ -65,8 +65,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     key ? <p className="field-error">{t(`validation.${key}` as 'validation.required')}</p> : null;
 
   return (
-    <div className="mx-auto max-w-sm">
-      <Form onSubmit={onSubmit} noValidate className="card space-y-4">
+    <div className="auth-shell mx-auto max-w-sm">
+      <Form onSubmit={onSubmit} noValidate className="card auth-panel space-y-5">
         <h1 className="text-xl font-semibold">
           {mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
         </h1>

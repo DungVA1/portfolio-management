@@ -50,11 +50,11 @@ export function TextArea({ ref, className, ...props }: ComponentPropsWithRef<'te
 /** Cards preserve the semantic section/form and existing layout without duplicating visual styles. */
 export function Section({ className, ...props }: ComponentPropsWithoutRef<'section'>) {
   const content = <section {...props} className={without(className, ['card'])} />;
-  return className?.split(/\s+/).includes('card') ? <Card>{content}</Card> : content;
+  return className?.split(/\s+/).includes('card') ? <Card className="app-card">{content}</Card> : content;
 }
 export function Form({ className, ...props }: ComponentPropsWithoutRef<'form'>) {
   const content = <form {...props} className={without(className, ['card'])} />;
-  return className?.split(/\s+/).includes('card') ? <Card>{content}</Card> : content;
+  return className?.split(/\s+/).includes('card') ? <Card className="app-card">{content}</Card> : content;
 }
 
 /** Ant Design anchors for prominent navigation actions. */

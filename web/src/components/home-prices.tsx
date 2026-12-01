@@ -94,7 +94,7 @@ export function HomePrices({
       </Section>
 
       {status === 'anonymous' && (
-        <Section className="card space-y-2">
+        <Section className="card home-invitation space-y-2">
           <h2 className="text-lg font-semibold">{t('home.ctaTitle')}</h2>
           <p className="text-sm text-stone-600">{t('home.ctaBody')}</p>
           <ActionLink href="/register" primary>
